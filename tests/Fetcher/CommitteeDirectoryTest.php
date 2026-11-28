@@ -41,14 +41,16 @@ class CommitteeDirectoryTest extends TestCase
         $pdo = new PDO('sqlite::memory:');
         $pdo->exec('CREATE TABLE committees (id INTEGER PRIMARY KEY, name TEXT, shortname TEXT, chamber TEXT, parent_id INTEGER, date_started TEXT, date_ended TEXT)');
         $insert = $pdo->prepare("INSERT INTO committees VALUES (?, ?, ?, 'senate', ?, ?, ?)");
-        foreach ([
+        foreach (
+            [
             [168, 'Judiciary', 'courts', null, '2026-01-14', null],
             [17, 'Judiciary', 'courts', null, '2006-12-03', '2026-01-14'],
             [19, 'Finance and Appropriations', 'finance', null, '2006-12-03', null],
             [24, 'Rules', 'rules', null, '2006-12-03', null],
             [179, 'Public Safety', null, 19, '2026-01-14', null],
             [89, 'Public Safety', 'safety', 19, '2006-12-03', '2026-01-14'],
-        ] as $row) {
+            ] as $row
+        ) {
             $insert->execute($row);
         }
 
