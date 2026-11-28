@@ -90,7 +90,7 @@ foreach ($mp4s as $object) {
     $committeeName = $cache['committee_name'] ?? $cache['committee'] ?? null;
     $eventType     = $cache['event_type'] ?? 'committee';
     $committeeEntry = $committeeName
-        ? $directory->matchEntry($committeeName, $chamber, $eventType === 'subcommittee' ? 'subcommittee' : 'committee')
+        ? $directory->matchEntry($committeeName, $chamber, $eventType === 'subcommittee' ? 'subcommittee' : 'committee', $date)
         : null;
     $committeeId = $committeeEntry['id'] ?? ($eventType !== 'floor' ? 0 : null);
 

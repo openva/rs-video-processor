@@ -46,7 +46,7 @@ class VideoImporterTest extends TestCase
             name TEXT,
             shortname TEXT,
             chamber TEXT,
-            parent_id INTEGER
+            parent_id INTEGER, date_started TEXT, date_ended TEXT
         )');
         $this->pdo->exec("INSERT INTO committees (id, name, shortname, chamber, parent_id) VALUES (1, 'Appropriations', 'finance', 'house', NULL)");
         TestDatabaseFactory::addPipelineTables($this->pdo);

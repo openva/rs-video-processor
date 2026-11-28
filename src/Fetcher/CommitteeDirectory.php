@@ -22,6 +22,8 @@ class CommitteeDirectory
             shortname,
             chamber,
             parent_id,
+            date_started,
+            date_ended,
             CASE WHEN parent_id IS NULL THEN 'committee' ELSE 'subcommittee' END AS type
         FROM committees
         ORDER BY chamber ASC";
@@ -34,6 +36,8 @@ class CommitteeDirectory
                 'chamber' => $row['chamber'],
                 'parent_id' => $row['parent_id'] !== null ? (int) $row['parent_id'] : null,
                 'type' => $row['type'],
+                'date_started' => $row['date_started'] ?? null,
+                'date_ended' => $row['date_ended'] ?? null,
             ];
             $this->byId[$entry['id']] = $entry;
             $chamber = strtolower($entry['chamber']);
@@ -54,13 +58,68 @@ class CommitteeDirectory
         return strtolower($shortname);
     }
 
-    public function matchId(?string $name, string $chamber, string $type): ?int
+    public function matchId(?string $name, string $chamber, string $type, ?string $date = null): ?int
     {
-        $entry = $this->matchEntry($name, $chamber, $type);
+        $entry = $this->matchEntry($name, $chamber, $type, $date);
         return $entry['id'] ?? null;
     }
 
-    public function matchEntry(?string $name, string $chamber, string $type): ?array
+    /**
+     * The committee a meeting's name refers to. A committee the legislature
+     * reorganized has a row for each period (date_started, date_ended), with the
+     * same name: given the meeting's date (YYYY-MM-DD), the one in effect then is
+     * chosen, and without one the current one.
+     */
+    public function matchEntry(?string $name, string $chamber, string $type, ?string $date = null): ?array
+    {
+        $entry = $this->findEntry($name, $chamber, $type);
+        // "Senate Rules Committee", "Judiciary Meeting": the extra word keeps the
+        // name below the similarity threshold.
+        if ($entry === null && $name !== null && strtolower($type) === 'committee') {
+            $shorter = preg_replace('/\s+(committee|meeting)\s*$/i', '', trim($name));
+            if ($shorter !== trim($name) && $shorter !== '') {
+                $entry = $this->findEntry($shorter, $chamber, $type);
+            }
+        }
+
+        return $entry === null ? null : $this->inEffect($entry, $date);
+    }
+
+    /**
+     * Of the rows with this entry's name (and its parent's name), the one in
+     * effect on $date, or the current one without a date.
+     */
+    private function inEffect(array $entry, ?string $date): array
+    {
+        $parentName = fn (array $e): ?string => $e['parent_id'] !== null && isset($this->byId[$e['parent_id']])
+            ? $this->normalizeName((string) $this->byId[$e['parent_id']]['name'])
+            : null;
+        $name = $this->normalizeName((string) $entry['name']);
+        $parent = $parentName($entry);
+        $periods = array_values(array_filter(
+            $this->byChamberType[strtolower($entry['chamber'])][strtolower($entry['type'])] ?? [],
+            fn (array $e): bool => $this->normalizeName((string) $e['name']) === $name && $parentName($e) === $parent
+        ));
+        if (count($periods) < 2) {
+            return $entry;
+        }
+
+        $date = $date !== null && preg_match('/^\d{4}-\d{2}-\d{2}/', $date) ? substr($date, 0, 10) : null;
+        foreach ($periods as $period) {
+            $started = $period['date_started'] ? substr((string) $period['date_started'], 0, 10) : null;
+            $ended = $period['date_ended'] ? substr((string) $period['date_ended'], 0, 10) : null;
+            $inEffect = $date === null
+                ? $ended === null
+                : ($started === null || $started <= $date) && ($ended === null || $date < $ended);
+            if ($inEffect) {
+                return $period;
+            }
+        }
+
+        return $entry;
+    }
+
+    private function findEntry(?string $name, string $chamber, string $type): ?array
     {
         if (!$name) {
             return null;

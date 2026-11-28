@@ -238,7 +238,7 @@ class VideoImporter
         $now = new DateTimeImmutable('now');
         $eventType = strtolower($record['event_type'] ?? 'floor');
         $committeeName = $record['committee_name'] ?? null;
-        $committeeEntry = $committeeName ? $this->committees->matchEntry($committeeName, $chamber, $eventType === 'subcommittee' ? 'subcommittee' : 'committee') : null;
+        $committeeEntry = $committeeName ? $this->committees->matchEntry($committeeName, $chamber, $eventType === 'subcommittee' ? 'subcommittee' : 'committee', $date) : null;
         $committeeId = $committeeEntry['id'] ?? ($eventType !== 'floor' ? 0 : null);
 
         // Build descriptive title: chamber and meeting name, without the dates,

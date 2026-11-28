@@ -22,7 +22,7 @@ class ScreenshotGeneratorTest extends TestCase
         $this->requireFfmpeg();
 
         $pdo = new PDO('sqlite::memory:');
-        $pdo->exec('CREATE TABLE committees (id INTEGER PRIMARY KEY, name TEXT, shortname TEXT, chamber TEXT, parent_id INTEGER)');
+        $pdo->exec('CREATE TABLE committees (id INTEGER PRIMARY KEY, name TEXT, shortname TEXT, chamber TEXT, parent_id INTEGER, date_started TEXT, date_ended TEXT)');
         $pdo->exec("INSERT INTO committees (id, name, shortname, chamber, parent_id) VALUES (1, 'Finance Committee', 'finance', 'senate', NULL)");
         $pdo->exec('CREATE TABLE files (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -185,7 +185,7 @@ class ScreenshotGeneratorTest extends TestCase
     private function makeGenerator(?FakeBucket $bucket = null, ?MockHandler $http = null): ScreenshotGenerator
     {
         $pdo = new PDO('sqlite::memory:');
-        $pdo->exec('CREATE TABLE committees (id INTEGER PRIMARY KEY, name TEXT, shortname TEXT, chamber TEXT, parent_id INTEGER)');
+        $pdo->exec('CREATE TABLE committees (id INTEGER PRIMARY KEY, name TEXT, shortname TEXT, chamber TEXT, parent_id INTEGER, date_started TEXT, date_ended TEXT)');
         $storage = new class implements StorageInterface {
             public function upload(string $localPath, string $key): string
             {
@@ -307,7 +307,7 @@ class ScreenshotGeneratorTest extends TestCase
         };
 
         $pdo = new PDO('sqlite::memory:');
-        $pdo->exec('CREATE TABLE committees (id INTEGER PRIMARY KEY, name TEXT, shortname TEXT, chamber TEXT, parent_id INTEGER)');
+        $pdo->exec('CREATE TABLE committees (id INTEGER PRIMARY KEY, name TEXT, shortname TEXT, chamber TEXT, parent_id INTEGER, date_started TEXT, date_ended TEXT)');
         $generator = new ScreenshotGenerator($pdo, $storage, new CommitteeDirectory($pdo), new S3KeyBuilder(), null, sys_get_temp_dir());
 
         $method = new \ReflectionMethod($generator, 'uploadFramesParallel');

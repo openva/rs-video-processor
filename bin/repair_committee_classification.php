@@ -165,7 +165,7 @@ foreach ($files as $file) {
             $committeeName,
         ], static fn ($name) => is_string($name) && trim($name) !== ''));
         foreach ($names as $name) {
-            $committeeEntry = $committees->matchEntry($name, $chamber, $eventType);
+            $committeeEntry = $committees->matchEntry($name, $chamber, $eventType, $date);
             if ($committeeEntry !== null) {
                 break;
             }

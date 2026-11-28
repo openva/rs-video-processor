@@ -290,7 +290,7 @@ class VideoDownloadProcessorTest extends TestCase
             name TEXT,
             shortname TEXT,
             chamber TEXT,
-            parent_id INTEGER
+            parent_id INTEGER, date_started TEXT, date_ended TEXT
         )');
         return $pdo;
     }

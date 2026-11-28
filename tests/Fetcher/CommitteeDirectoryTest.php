@@ -9,6 +9,52 @@ use RichmondSunlight\VideoProcessor\Fetcher\CommitteeDirectory;
 
 class CommitteeDirectoryTest extends TestCase
 {
+    /**
+     * The Senate's committees were entered again on 2026-01-14 under new ids, with
+     * the same names: a meeting gets the row in effect on its date.
+     */
+    public function testAReorganizedCommitteeIsTheOneInEffectOnTheMeetingDate(): void
+    {
+        $directory = $this->reorganizedSenate();
+
+        $this->assertSame(17, $directory->matchId('Judiciary', 'senate', 'committee', '2022-02-04'));
+        $this->assertSame(168, $directory->matchId('Judiciary', 'senate', 'committee', '2026-02-10'));
+        $this->assertSame(168, $directory->matchId('Judiciary', 'senate', 'committee', '2026-01-14'));
+        $this->assertSame(168, $directory->matchId('Judiciary', 'senate', 'committee'));
+        $this->assertSame(89, $directory->matchId('SFAC: Public Safety Subcommittee', 'senate', 'subcommittee', '2023-09-19'));
+        $this->assertSame(179, $directory->matchId('SFAC: Public Safety Subcommittee', 'senate', 'subcommittee', '2026-02-03'));
+        // A committee with one row is matched whatever the date.
+        $this->assertSame(19, $directory->matchId('Finance and Appropriations', 'senate', 'committee', '2021-01-01'));
+    }
+
+    public function testATrailingCommitteeOrMeetingIsIgnored(): void
+    {
+        $directory = $this->reorganizedSenate();
+
+        $this->assertSame(24, $directory->matchId('Rules Committee', 'senate', 'committee', '2022-01-20'));
+        $this->assertSame(17, $directory->matchId('Judiciary Meeting', 'senate', 'committee', '2022-01-20'));
+        $this->assertSame(19, $directory->matchId('Finance and Appropriations Committee', 'senate', 'committee', '2023-05-16'));
+    }
+
+    private function reorganizedSenate(): CommitteeDirectory
+    {
+        $pdo = new PDO('sqlite::memory:');
+        $pdo->exec('CREATE TABLE committees (id INTEGER PRIMARY KEY, name TEXT, shortname TEXT, chamber TEXT, parent_id INTEGER, date_started TEXT, date_ended TEXT)');
+        $insert = $pdo->prepare("INSERT INTO committees VALUES (?, ?, ?, 'senate', ?, ?, ?)");
+        foreach ([
+            [168, 'Judiciary', 'courts', null, '2026-01-14', null],
+            [17, 'Judiciary', 'courts', null, '2006-12-03', '2026-01-14'],
+            [19, 'Finance and Appropriations', 'finance', null, '2006-12-03', null],
+            [24, 'Rules', 'rules', null, '2006-12-03', null],
+            [179, 'Public Safety', null, 19, '2026-01-14', null],
+            [89, 'Public Safety', 'safety', 19, '2006-12-03', '2026-01-14'],
+        ] as $row) {
+            $insert->execute($row);
+        }
+
+        return new CommitteeDirectory($pdo);
+    }
+
     public function testMatchesCommitteeNamesToIds(): void
     {
         $pdo = new PDO('sqlite::memory:');
@@ -17,7 +63,7 @@ class CommitteeDirectoryTest extends TestCase
             name TEXT,
             shortname TEXT,
             chamber TEXT,
-            parent_id INTEGER
+            parent_id INTEGER, date_started TEXT, date_ended TEXT
         )');
 
                 $committeeFixtures = [
