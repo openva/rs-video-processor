@@ -16,6 +16,8 @@ declare(strict_types=1);
 use RichmondSunlight\VideoProcessor\Archive\ArchiveMetadataUpdater;
 use RichmondSunlight\VideoProcessor\Archive\MetadataBuilder;
 use RichmondSunlight\VideoProcessor\Fetcher\CommitteeDirectory;
+use RichmondSunlight\VideoProcessor\Scraper\Http\HttpClientInterface;
+use RichmondSunlight\VideoProcessor\Scraper\Senate\SenateYouTubeScraper;
 use RichmondSunlight\VideoProcessor\Sync\MeetingClassifier;
 use RichmondSunlight\VideoProcessor\Sync\TitleCleaner;
 
@@ -82,6 +84,16 @@ if (empty($files)) {
 echo sprintf("Checking %d file(s) for misclassification...\n\n", count($files));
 
 $committees = new CommitteeDirectory($pdo);
+// Only its title parser is used, which makes no requests.
+$youTubeTitles = new SenateYouTubeScraper(
+    new class implements HttpClientInterface {
+        public function get(string $url): string
+        {
+            return '';
+        }
+    },
+    ''
+);
 $updateStmt = $pdo->prepare('UPDATE files SET committee_id = :committee_id, title = :title WHERE id = :id');
 $updateCacheStmt = $pdo->prepare('UPDATE files SET video_index_cache = :cache WHERE id = :id');
 // Bill and speaker "nothing found" results were read from the wrong part of the
@@ -124,6 +136,16 @@ foreach ($files as $file) {
     // Floor sessions are the exception: only explicitly labeled sessions are floor.
     // Everything else is a committee or subcommittee meeting.
     $eventType = $title === '' ? 'floor' : MeetingClassifier::classify($title, $description);
+    $committeeName = $title;
+
+    // Senate YouTube titles ("Senate of Virginia: Rules on 2020-01-31 [Finished]") match
+    // no committee as they are: read them as the scraper does, or every Senate YouTube
+    // committee meeting is given committee_id NULL, which is how a floor session is recorded.
+    if (($cache['source'] ?? null) === 'senate-youtube' && $title !== '') {
+        $parsed = $youTubeTitles->classifyTitle($title);
+        $eventType = $parsed['event_type'];
+        $committeeName = $parsed['committee_name'] ?? $title;
+    }
     $isCommittee = $eventType !== 'floor';
 
     // The event type stored with the scraped record decides where OCR looks.
@@ -132,15 +154,22 @@ foreach ($files as $file) {
     $eventTypeChanged = $title !== '' && $currentEventType !== $eventType;
 
     if ($isCommittee) {
-        // Extract committee name from title
-        $committeeName = $title;
-
-        // Look up committee ID
-        $committeeEntry = $committees->matchEntry(
+        // Look up committee ID. Granicus titles put the date first and the room and
+        // time after ("October 17, 2023 - Senate Finance and Appropriations - SR A -
+        // 9:00 AM"), which match no committee, so also try the scraper's committee
+        // name and the title without them.
+        $committeeEntry = null;
+        $names = array_unique(array_filter([
+            $cache['committee_name'] ?? null,
+            TitleCleaner::meetingName($committeeName, (string) $chamber),
             $committeeName,
-            $chamber,
-            $eventType
-        );
+        ], static fn ($name) => is_string($name) && trim($name) !== ''));
+        foreach ($names as $name) {
+            $committeeEntry = $committees->matchEntry($name, $chamber, $eventType);
+            if ($committeeEntry !== null) {
+                break;
+            }
+        }
         $newCommitteeId = $committeeEntry['id'] ?? null;
 
         // Build new title, without the dates, times and rooms listings add
