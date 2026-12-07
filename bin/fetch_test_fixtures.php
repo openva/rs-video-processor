@@ -3,7 +3,14 @@
 
 declare(strict_types=1);
 
-$baseUrl = rtrim(getenv('RS_VIDEO_FIXTURE_BASE_URL') ?: 'https://video.richmondsunlight.com/tests', '/');
+// Straight from the bucket, not through video.richmondsunlight.com: Cloudflare
+// in front of that host turns curl away with a 403 ("Sorry, you have been
+// blocked"). Path-style, because the bucket's dotted name doesn't match S3's
+// wildcard TLS certificate.
+$baseUrl = rtrim(
+    getenv('RS_VIDEO_FIXTURE_BASE_URL') ?: 'https://s3.amazonaws.com/video.richmondsunlight.com/tests',
+    '/'
+);
 $targetDir = realpath(__DIR__ . '/../tests/fixtures') ?: __DIR__ . '/../tests/fixtures';
 
 if (!is_dir($targetDir)) {
