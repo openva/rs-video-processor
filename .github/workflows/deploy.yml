@@ -41,6 +41,14 @@ jobs:
       - name: Build Docker environment
         run: ./docker-run.sh
 
+      # The video fixtures are 224 MB, and every download from the bucket to
+      # GitHub is billed as S3 transfer out.
+      - name: Cache video fixtures
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tests/fixtures/*.mp4
+          key: video-fixtures-${{ hashFiles('bin/fetch_test_fixtures.php') }}
+
       - name: Run test suite inside Docker
         run: ./docker-tests.sh
 
