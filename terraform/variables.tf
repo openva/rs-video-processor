@@ -63,6 +63,12 @@ variable "rs_machine_user" {
   default     = "Travis"
 }
 
+variable "rs_machine_role" {
+  description = "The IAM role of rs-machine's EC2 instance, which launches the processor without keys."
+  type        = string
+  default     = "rs-machine-instance"
+}
+
 variable "github_repository" {
   type    = string
   default = "openva/rs-video-processor"

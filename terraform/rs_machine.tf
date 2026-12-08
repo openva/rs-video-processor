@@ -112,3 +112,14 @@ resource "aws_iam_user_policy_attachment" "rs_machine_launch" {
   user       = data.aws_iam_user.rs_machine.user_name
   policy_arn = aws_iam_policy.rs_machine_launch.arn
 }
+
+# The same, for rs-machine's instance role, so that it can launch processors without the user's
+# keys. The user's attachment stays until rs-machine has stopped using its keys.
+data "aws_iam_role" "rs_machine" {
+  name = var.rs_machine_role
+}
+
+resource "aws_iam_role_policy_attachment" "rs_machine_launch" {
+  role       = data.aws_iam_role.rs_machine.name
+  policy_arn = aws_iam_policy.rs_machine_launch.arn
+}
