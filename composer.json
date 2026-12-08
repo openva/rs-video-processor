@@ -5,27 +5,12 @@
     "config": {
         "vendor-dir": "includes/vendor"
     },
-    "repositories": {
-        "sphinx-search-api-php-client": {
-            "type": "package",
-            "package": {
-                "name": "romainneutron/sphinx-search-api-php-client",
-                "version": "2.0.8.1",
-                "source": {
-                    "url": "https://github.com/romainneutron/Sphinx-Search-API-PHP-Client/",
-                    "type": "git",
-                    "reference": "origin/master"
-                }
-            }
-        }
-    },
     "require": {
         "php": "^8.0",
         "phpmailer/phpmailer": "^7.4",
         "ezyang/htmlpurifier": "^4.13",
         "doctrine/instantiator": "^2.0",
         "simplepie/simplepie": "^1.7",
-        "romainneutron/sphinx-search-api-php-client": "2.0.8.1",
         "aws/aws-sdk-php": "^3.186",
         "symfony/yaml": "^7.4"
     },
