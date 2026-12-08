@@ -57,12 +57,6 @@ variable "image_parameter" {
   default     = "/rs-video-processor/image-id"
 }
 
-variable "rs_machine_user" {
-  description = "The IAM user whose keys rs-machine uses to launch the processor."
-  type        = string
-  default     = "Travis"
-}
-
 variable "rs_machine_role" {
   description = "The IAM role of rs-machine's EC2 instance, which launches the processor without keys."
   type        = string

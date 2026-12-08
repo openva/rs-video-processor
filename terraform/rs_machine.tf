@@ -1,12 +1,6 @@
 # Lets rs-machine (cron/start_video_processor.php) launch processors from the
-# launch template, and nothing else: no other images, networks or roles.
-#
-# The user's inline StartVideoProcessor policy, which starts and resizes the
-# hand-built instance, is left alone until that instance is retired.
-
-data "aws_iam_user" "rs_machine" {
-  user_name = var.rs_machine_user
-}
+# launch template, and nothing else: no other images, networks or roles. It does
+# so with its EC2 instance's role, not with stored keys.
 
 locals {
   ec2_arn = "arn:aws:ec2:${var.region}:${local.account_id}"
@@ -108,13 +102,6 @@ resource "aws_iam_policy" "rs_machine_launch" {
   policy      = data.aws_iam_policy_document.rs_machine_launch.json
 }
 
-resource "aws_iam_user_policy_attachment" "rs_machine_launch" {
-  user       = data.aws_iam_user.rs_machine.user_name
-  policy_arn = aws_iam_policy.rs_machine_launch.arn
-}
-
-# The same, for rs-machine's instance role, so that it can launch processors without the user's
-# keys. The user's attachment stays until rs-machine has stopped using its keys.
 data "aws_iam_role" "rs_machine" {
   name = var.rs_machine_role
 }
