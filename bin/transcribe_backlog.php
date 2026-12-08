@@ -64,6 +64,7 @@ if (isset($options['sync'])) {
 if (isset($options['local'])) {
     // No database or settings file here: only the class autoloader.
     require_once __DIR__ . '/../includes/vendor/autoload.php';
+    require_once __DIR__ . '/../includes/functions.inc.php';
 
     $home = getenv('HOME') ?: '.';
     $dir = $options['dir'] ?? $home . '/rs-transcribe-backlog';
