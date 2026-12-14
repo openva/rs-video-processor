@@ -22,12 +22,6 @@ class HistoricalRawTextLookupTest extends TestCase
             date_started TEXT,
             date_ended TEXT
         )');
-        $this->pdo->exec('CREATE TABLE terms (
-            person_id INTEGER,
-            session_id INTEGER,
-            date_started TEXT,
-            date_ended TEXT
-        )');
         $this->pdo->exec('CREATE TABLE bills (
             id INTEGER PRIMARY KEY,
             session_id INTEGER,

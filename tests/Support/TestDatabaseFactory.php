@@ -79,6 +79,14 @@ class TestDatabaseFactory
             name_formal TEXT
         )');
 
+        $pdo->exec('CREATE TABLE terms (
+            person_id INTEGER,
+            session_id INTEGER,
+            chamber TEXT,
+            date_started TEXT,
+            date_ended TEXT
+        )');
+
         self::addPipelineTables($pdo);
 
         return $pdo;

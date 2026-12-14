@@ -367,6 +367,8 @@ class SpeakerDetectionProcessorTest extends TestCase
         )');
         $pdo->exec("INSERT INTO people (id, shortname, name, name_formal, date_created)
                     VALUES (1, 'smith-j', 'John Smith', 'John A. Smith Jr.', datetime('now'))");
+        $pdo->exec('CREATE TABLE terms (person_id INTEGER, chamber TEXT, date_started TEXT, date_ended TEXT)');
+        $pdo->exec("INSERT INTO terms (person_id, chamber, date_started, date_ended) VALUES (1, 'house', '2018-01-10', NULL)");
         $pdo->exec('CREATE TABLE video_index (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             file_id INTEGER,

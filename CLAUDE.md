@@ -67,6 +67,9 @@ The website (`class.Video.php` in richmondsunlight.com) reads `capture_rate` as 
 
 The Senate committee crop is a wide strip, so when a meeting shows a presentation it reads a line of the slide. `SpeakerNameParser` rejects anything over 50 characters (`MAX_LENGTH`) as not a name, and `SpeakerResultWriter` writes in one transaction: any `legislator` row marks a video done for the speaker queue, so a write that failed partway left it unfinished for good.
 
+### Speakers are matched only to people in office that day
+`LegislatorDirectory::matchId()` takes the video's date and chamber, and considers only people with a `terms` row covering that date. Until December 2026 it compared every name with everyone who had ever served, by `similar_text` over 60%, and assumed `people.name` was "First Last" (it is "Last, First"; `name_formal` is "Glenn R. Davis"). So a 2025 name plate reading "DAVID LEVY" became Glenn Davis, out of office since 2024, and the website's clip player put it on his page. Legislators of either chamber are candidates, because they testify before the other chamber's committees; the speaker's title, or else the video's chamber, only settles a tie. A tie it can't settle ("Delegate Scott": Don or Phillip) is no match, not a guess. `bin/repair_speaker_links.php` re-matches stored rows linked to someone out of office.
+
 ### Senate floor bills are written "S.B. 956"
 `BillParser` accepts a period after each letter. Until November 2026 it did not, so Tesseract read every Senate floor bill correctly and the parser dropped them all; `BillDetectionFixtureTest` checked the OCR text, not the parser's output, so nothing failed. It now checks what the parser finds. `bin/redo_senate_floor_bills.php` sends those videos back through bill detection.
 

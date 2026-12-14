@@ -189,6 +189,11 @@ CREATE INDEX IF NOT EXISTS idx_video_index_file_type
 CREATE INDEX IF NOT EXISTS idx_video_index_linked_null
     ON video_index(type, linked_id);
 
+-- Required, not just recommended: HistoricalRawTextLookup queries by raw_text
+-- for every unresolved entry. In production this is KEY `raw_text`.
+CREATE INDEX IF NOT EXISTS idx_video_index_raw_text
+    ON video_index(raw_text, type, linked_id);
+
 CREATE INDEX IF NOT EXISTS idx_bills_session_number
     ON bills(session_id, number);
 

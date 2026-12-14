@@ -95,7 +95,7 @@ class SpeakerDetectionProcessor
         }
 
         $mapped = array_map(function ($segment) use ($job) {
-            $legislatorId = $this->legislators->matchId($segment['name']);
+            $legislatorId = $this->legislators->matchId($segment['name'], $job->date, $job->chamber);
             return [
                 'name' => $segment['name'],
                 'start' => $segment['start'],

@@ -19,7 +19,6 @@ class RawTextResolverHistoricalFallbackTest extends TestCase
                     VALUES (1, 'house', '2025-01-15', NULL, '2025-01-15', '2025-01-15')");
         $pdo->exec('CREATE TABLE sessions (id INTEGER PRIMARY KEY, date_started TEXT, date_ended TEXT)');
         $pdo->exec("INSERT INTO sessions (id, date_started, date_ended) VALUES (10, '2025-01-08', '2025-03-15')");
-        $pdo->exec('CREATE TABLE terms (person_id INTEGER, session_id INTEGER, date_started TEXT, date_ended TEXT)');
         $pdo->exec("INSERT INTO people (id, name) VALUES (99, 'Reid')");
         $pdo->exec("INSERT INTO terms (person_id, session_id, date_started, date_ended) VALUES (99, 10, '2020-01-01', '2025-03-15')");
 
@@ -59,7 +58,6 @@ class RawTextResolverHistoricalFallbackTest extends TestCase
                     VALUES (1, 'house', '2025-01-15', NULL, '2025-01-15', '2025-01-15')");
         $pdo->exec('CREATE TABLE sessions (id INTEGER PRIMARY KEY, date_started TEXT, date_ended TEXT)');
         $pdo->exec("INSERT INTO sessions (id, date_started, date_ended) VALUES (10, '2025-01-08', '2025-03-15')");
-        $pdo->exec('CREATE TABLE terms (person_id INTEGER, session_id INTEGER, date_started TEXT, date_ended TEXT)');
         $pdo->exec("INSERT INTO people (id, name) VALUES (99, 'Reid')");
         $pdo->exec("INSERT INTO terms (person_id, session_id, date_started, date_ended) VALUES (99, 10, '2020-01-01', '2025-03-15')");
 
