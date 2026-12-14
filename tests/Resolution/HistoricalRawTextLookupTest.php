@@ -110,6 +110,16 @@ class HistoricalRawTextLookupTest extends TestCase
         $this->assertNull($result);
     }
 
+    public function testReturnsNullWhenTermEndedAsTheSessionBegan(): void
+    {
+        // A term that ended on the day session 1 began, as Glenn Davis's did in 2024.
+        $this->pdo->exec("INSERT INTO people (id, name) VALUES (384, 'Davis, Glenn')");
+        $this->pdo->exec("INSERT INTO terms (person_id, date_started, date_ended) VALUES (384, '2014-01-08', '2025-01-08')");
+        $this->insertHistoricalMatch('Delegate Davis', 'legislator', 384, 5);
+        $result = $this->lookup->lookup('Delegate Davis', 'legislator', 1);
+        $this->assertNull($result);
+    }
+
     public function testReturnsClearBillConsensus(): void
     {
         // 3 matches all pointing to bill 55 in session 1

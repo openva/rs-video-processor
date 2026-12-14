@@ -117,7 +117,7 @@ class HistoricalRawTextLookup
             INNER JOIN sessions s ON s.id = :session_id
             WHERE p.id = :linked_id
               AND t.date_started <= s.date_started
-              AND (t.date_ended IS NULL OR t.date_ended >= s.date_started)
+              AND (t.date_ended IS NULL OR t.date_ended > s.date_started)
             LIMIT 1
         ');
         $stmt->execute([':linked_id' => $linkedId, ':session_id' => $sessionId]);

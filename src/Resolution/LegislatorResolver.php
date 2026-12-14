@@ -188,8 +188,8 @@ class LegislatorResolver
             FROM people p
             INNER JOIN terms t ON p.id = t.person_id
             INNER JOIN sessions s ON s.id = :session_id
-                AND t.date_started <= COALESCE(s.date_ended, CURDATE())
-                AND (t.date_ended IS NULL OR t.date_ended >= s.date_started)
+                AND (s.date_ended IS NULL OR t.date_started <= s.date_ended)
+                AND (t.date_ended IS NULL OR t.date_ended > s.date_started)
         ');
 
         $stmt->execute([':session_id' => $sessionId]);
