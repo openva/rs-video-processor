@@ -83,6 +83,17 @@ class VideoDownloadQueueTest extends TestCase
         );
     }
 
+    /** wants() is the rule pendingWhere() applies in SQL. */
+    public function testWantsMatchesTheQueue(): void
+    {
+        $this->assertTrue(VideoDownloadQueue::wants('2020-02-26', 'floor'));
+        $this->assertFalse(VideoDownloadQueue::wants('2019-12-31', 'floor'));
+        $this->assertTrue(VideoDownloadQueue::wants('2024-01-10', 'committee'));
+        $this->assertTrue(VideoDownloadQueue::wants('2025-02-03', 'subcommittee'));
+        $this->assertFalse(VideoDownloadQueue::wants('2023-12-31', 'committee'));
+        $this->assertFalse(VideoDownloadQueue::wants('2022-03-10', null));
+    }
+
     public function testFetchSkipsYouTubeUrls(): void
     {
         $stmt = $this->pdo->prepare('INSERT INTO files (chamber, committee_id, title, date, path, video_index_cache, date_created) VALUES (:chamber, :committee_id, :title, :date, :path, :cache, :created)');

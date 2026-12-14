@@ -67,6 +67,33 @@ class CopyDurationCheck
     }
 
     /**
+     * Whether a copy of this length can be the recording.
+     *
+     * @param array{seconds:float,max:float,from:string} $source from sourceSeconds()
+     */
+    public static function fits(float $copySeconds, array $source): bool
+    {
+        return $copySeconds >= $source['seconds'] - self::TOLERANCE_SECONDS
+            && $copySeconds <= $source['max'] + self::TOLERANCE_SECONDS;
+    }
+
+    /**
+     * Why a copy of this length cannot be the recording, for a log or an error.
+     *
+     * @param array{seconds:float,max:float,from:string} $source from sourceSeconds()
+     */
+    public static function describeMismatch(float $copySeconds, array $source): string
+    {
+        return sprintf(
+            'the copy is %s long but the recording is %s%s (%s): it is another recording',
+            self::clock($copySeconds),
+            self::clock($source['seconds']),
+            $source['max'] > $source['seconds'] ? ' to ' . self::clock($source['max']) : '',
+            $source['from']
+        );
+    }
+
+    /**
      * @param array{path:?string,video_index_cache:?string,length:?string} $file
      * @return array{status:string,copy:?float,source:?float,from:string,reason:string}
      *         status is 'match', 'mismatch', or 'unknown'
@@ -92,15 +119,9 @@ class CopyDurationCheck
         }
 
         $result['copy'] = $copy;
-        if ($copy < $source['seconds'] - self::TOLERANCE_SECONDS || $copy > $source['max'] + self::TOLERANCE_SECONDS) {
+        if (!self::fits($copy, $source)) {
             $result['status'] = 'mismatch';
-            $result['reason'] = sprintf(
-                'the copy is %s long but the recording is %s%s (%s): it is another recording',
-                self::clock($copy),
-                self::clock($source['seconds']),
-                $source['max'] > $source['seconds'] ? ' to ' . self::clock($source['max']) : '',
-                $source['from']
-            );
+            $result['reason'] = self::describeMismatch($copy, $source);
         } else {
             $result['status'] = 'match';
         }

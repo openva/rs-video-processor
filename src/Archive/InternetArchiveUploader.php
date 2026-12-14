@@ -6,11 +6,15 @@ use Log;
 use GuzzleHttp\Client;
 use RichmondSunlight\VideoProcessor\Fetcher\BucketReader;
 use RichmondSunlight\VideoProcessor\Jobs\NotReadyYet;
+use RichmondSunlight\VideoProcessor\Maintenance\CopyDurationCheck;
 use RuntimeException;
 
 class InternetArchiveUploader
 {
     private $commandRunner;
+    /** @var callable(string): ?float the length of a local video, in seconds */
+    private $probe;
+
     private $downloader;
     private $metadataFetcher;
     private Client $http;
@@ -36,8 +40,10 @@ class InternetArchiveUploader
         ?callable $downloader = null,
         ?callable $metadataFetcher = null,
         ?Client $http = null,
-        ?BucketReader $bucket = null
+        ?BucketReader $bucket = null,
+        ?callable $probe = null
     ) {
+        $this->probe = $probe ?? [CopyDurationCheck::class, 'ffprobe'];
         $this->commandRunner = $commandRunner ?? function (string $command, array &$output): int {
             exec($command, $output, $status);
             return $status;
@@ -68,6 +74,8 @@ class InternetArchiveUploader
             return null;
         }
         $identifier = (new IdentifierBuilder())->build($job);
+        // Only the source record's length: files.length is the copy's own.
+        $source = CopyDurationCheck::sourceSeconds($job->videoIndexCache, null);
 
         // An earlier try may have uploaded it already, so ask the archive first.
         $item = $this->fetchMetadata($identifier);
@@ -75,7 +83,7 @@ class InternetArchiveUploader
             $this->logger?->put('Could not ask the Internet Archive about ' . $identifier . ', so file #' . $job->fileId . ' was not uploaded.', 5);
             return null;
         }
-        $url = $this->mp4Url($identifier, $item);
+        $url = $this->mp4Url($identifier, $item, $source);
         if ($url !== null) {
             $this->logger?->put('File #' . $job->fileId . ' is already on the Internet Archive.', 3);
             return $url;
@@ -83,7 +91,9 @@ class InternetArchiveUploader
         if (!empty($item['pending_tasks'])) {
             throw new NotReadyYet(self::processing($item), self::RECHECK_SECONDS);
         }
-        if ($item !== []) {
+        if ($this->mp4Url($identifier, $item, null) !== null) {
+            $this->logger?->put(sprintf('%s holds a video that is not the recording\'s length; uploading file #%d again.', $identifier, $job->fileId), 4);
+        } elseif ($item !== []) {
             $this->logger?->put(sprintf('%s exists without its video and has nothing pending; uploading file #%d again.', $identifier, $job->fileId), 4);
         }
 
@@ -101,6 +111,18 @@ class InternetArchiveUploader
             @unlink($downloaded);
             @rmdir($dir);
             throw new RuntimeException('Unable to move the downloaded video into place for the Internet Archive.');
+        }
+        // Until 2026-10 one video's download could overwrite another's on S3,
+        // and 51 items were given another meeting's recording that way.
+        $copySeconds = $source === null ? null : ($this->probe)($videoPath);
+        if ($copySeconds !== null && !CopyDurationCheck::fits($copySeconds, $source)) {
+            @unlink($videoPath);
+            @rmdir($dir);
+            throw new RuntimeException(sprintf(
+                'File #%d was not uploaded to the Internet Archive: %s. bin/find_mismatched_copies.php --requeue sends it through again.',
+                $job->fileId,
+                CopyDurationCheck::describeMismatch($copySeconds, $source)
+            ));
         }
         $tempFiles = [$videoPath];
         // Only captions whose timing has been checked; otherwise the video goes
@@ -140,7 +162,7 @@ class InternetArchiveUploader
             sleep($this->firstCheckSeconds);
         }
         $item = $this->fetchMetadata($identifier);
-        $url = $item === null ? null : $this->mp4Url($identifier, $item);
+        $url = $item === null ? null : $this->mp4Url($identifier, $item, $source);
         if ($url === null) {
             throw new NotReadyYet('Uploaded; ' . lcfirst(self::processing($item ?? [])), self::RECHECK_SECONDS);
         }
@@ -216,18 +238,31 @@ class InternetArchiveUploader
     }
 
     /**
-     * The download URL of the video we uploaded: the item's largest original
-     * MP4, not one the archive derived from it. Null when it is not listed yet.
+     * The download URL of the video we uploaded: an original MP4 in the item,
+     * not one the archive derived from it. Null when it is not listed yet.
+     *
+     * One named after the identifier is the one this class uploads, so it is
+     * preferred; otherwise the largest. When the recording's length is known,
+     * an MP4 the archive lists as another length is another recording and is
+     * passed over.
      *
      * @param array<string,mixed> $item the metadata API's reply
+     * @param array{seconds:float,max:float,from:string}|null $source from CopyDurationCheck::sourceSeconds()
      */
-    private function mp4Url(string $identifier, array $item): ?string
+    private function mp4Url(string $identifier, array $item, ?array $source): ?string
     {
         $best = null;
         foreach ($item['files'] ?? [] as $file) {
             $name = $file['name'] ?? '';
             if (!is_string($name) || !str_ends_with(strtolower($name), '.mp4') || ($file['source'] ?? '') !== 'original') {
                 continue;
+            }
+            if ($source !== null && is_numeric($file['length'] ?? null) && !CopyDurationCheck::fits((float) $file['length'], $source)) {
+                continue;
+            }
+            if ($name === $identifier . '.mp4') {
+                $best = $file;
+                break;
             }
             if ($best === null || (int) ($file['size'] ?? 0) > (int) ($best['size'] ?? 0)) {
                 $best = $file;

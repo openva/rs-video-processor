@@ -1,0 +1,129 @@
+# Text that turns up where a speaker's name plate or a bill number appears on
+# screen, but is neither: banners, room names, status cards, captions,
+# committee names, calendar headings, and the names of officers who are not
+# legislators. Such text is never linked to a legislator (speakers) or a bill
+# (bills), by OCR, the resolvers, or the history of past links; LinkAudit
+# reports any stored link to it.
+#
+# Each entry is matched against the OCR text in capitals, with punctuation
+# read as spaces, as whole words: "AT EASE" is not found in "KATE A SEARS".
+# The spaces between an entry's words may be missing, because OCR drops them
+# ("SENATEOF VIRGINA", "VIAVIDEO CONFERENCE"). OCR's misreadings are not
+# guessed at: list the ones that recur. A bill entry applies only to text
+# that does not also read as a bill number.
+#
+# Drawn in December 2026 from every text in three or more videos. Single
+# characters and runs of E, A and S ("EEE", "SE EE EE") are OCR noise, caught
+# by NonNameText in code, so they are not listed here.
+#
+# Text that is a name is never listed, however it fails to match: the
+# matcher, not this list, decides whose name it is.
+
+speakers:
+  # Banners and room names
+  - SENATE OF VIRGINIA
+  - SENATE OF VIRGINA
+  - SENATE OF VIRGNIA
+  - SENATE OF VIRG1NIA
+  - SENATE OF VLRGINIA
+  - SENATE OF VIRGLNIA
+  - VIRGINIA SENATE
+  - VIRG1NIA SENATE
+  - HOUSE OF DELEGATES
+  - HOUSE OF DELEGATE
+  - SENATE CHAMBER
+  - HOUSE CHAMBER
+  - GENERAL ASSEMBLY BUILDING
+  - APPROPRIATIONS ROOM
+  - COMMITTEE ROOM
+
+  # Status cards
+  - AT EASE
+  - IN RECESS
+  - STAND IN RECESS
+  - COMMUNICATIONS FROM THE HOUSE
+  - COMMUNICATIONS FROM THE SENATE
+  - FROM THE HOUSE
+  - FROM THE SENATE
+
+  # Captions
+  - VIA VIDEO CONFERENCE
+  - VIDEO CONFERENCE
+  - PUBLIC TESTIMONY
+  - PUBLIC COMMENT
+
+  # Officers who are not legislators. A Lieutenant Governor may have been a
+  # senator (Ghazala Hashmi was until 2026), so the title, not the name.
+  - LIEUTENANT GOVERNOR
+  - GOVERNOR
+  - CLERK OF THE SENATE
+  - CLERK OF THE HOUSE
+  - CHIEF DEPUTY CLERK
+  - DEPUTY CLERK
+  - SUSAN CLARKE SCHAAR
+  - TARA H PERKINSON
+  - G PAUL NARDO
+  - PAUL NARDO
+  - BRUCE F JAMERSON
+  - WINSOME EARLE-SEARS
+  - EARLE SEARS
+
+  # Committee names, shown in the name plate's place between speakers
+  - AGRICULTURE CHESAPEAKE AND NATURAL RESOURCES
+  - AGRICULTURE CONSERVATION AND NATURAL RESOURCES
+  - CONSERVATION AND NATURAL RESOURCES
+  - NATURAL RESOURCES
+  - APPROPRIATIONS
+  - COMMERCE AND ENERGY
+  - COMMERCE AND LABOR
+  - LABOR AND COMMERCE
+  - COMMUNICATIONS TECHNOLOGY AND INNOVATION
+  - COUNTIES CITIES AND TOWNS
+  - COURTS OF JUSTICE
+  - EDUCATION AND HEALTH
+  - PUBLIC EDUCATION
+  - HIGHER EDUCATION
+  - FINANCE AND APPROPRIATIONS
+  - GENERAL LAWS AND TECHNOLOGY
+  - GENERAL LAWS
+  - HEALTH AND HUMAN SERVICES
+  - HEALTH AND HUMAN RESOURCES
+  - HEALTH WELFARE AND INSTITUTIONS
+  - LOCAL GOVERNMENT
+  - PRIVILEGES AND ELECTIONS
+  - PUBLIC SAFETY
+  - REHABILITATION AND SOCIAL SERVICES
+  - SOCIAL SERVICES
+  - TRANSPORTATION
+  - RULES
+  - JUDICIARY
+  - SFAC
+
+bills:
+  # Calendar headings, shown in the bill number's place between bills, and
+  # how OCR reads "BILLS" in them
+  - BILLS
+  - BULLS
+  - BALLS
+  - BXLLS
+  - DIIIS
+  - BILLS ON
+  - SENATE BILLS
+  - HOUSE BILLS
+  - THIRD READING
+  - 3RD READING
+  - SECOND READING
+  - 2ND READING
+  - FIRST READING
+  - 1ST READING
+  - SENATE AMENDMENTS
+  - HOUSE AMENDMENTS
+  - GOVERNOR'S AMENDMENTS
+  - GOVERNORS AMENDMENTS
+  - JOINT RESOLUTIONS
+  - UNCONTESTED CALENDAR
+  - REGULAR CALENDAR
+  - CALENDAR
+  - CONFERENCE REPORT
+  - COMMUNICATIONS FROM THE HOUSE
+  - COMMUNICATIONS FROM THE SENATE

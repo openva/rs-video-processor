@@ -27,8 +27,11 @@ class InternetArchiveUploaderTest extends TestCase
         putenv('HOME=' . $this->originalHome);
     }
 
-    /** @param array<int,?array> $responses metadata API replies, in order; the last repeats */
-    private function uploader(array $responses, array &$commands, ?array &$downloads = null): InternetArchiveUploader
+    /**
+     * @param array<int,?array> $responses metadata API replies, in order; the last repeats
+     * @param ?float $copySeconds the length ffprobe finds for the downloaded copy
+     */
+    private function uploader(array $responses, array &$commands, ?array &$downloads = null, ?float $copySeconds = null): InternetArchiveUploader
     {
         $home = sys_get_temp_dir() . '/ia-home-' . uniqid();
         mkdir($home . '/.config/internetarchive', 0777, true);
@@ -51,7 +54,10 @@ class InternetArchiveUploaderTest extends TestCase
             },
             function (string $identifier) use (&$responses) {
                 return count($responses) > 1 ? array_shift($responses) : $responses[0];
-            }
+            },
+            null,
+            null,
+            fn(string $path): ?float => $copySeconds
         );
         $uploader->firstCheckSeconds = 0;
 
@@ -374,16 +380,111 @@ class InternetArchiveUploaderTest extends TestCase
         $this->assertNotEmpty($logger->entries);
         $this->assertSame(6, $logger->entries[0]['level']);
     }
-}
 
-class TestLogger extends \Log
-{
-    public array $entries = [];
-
-    public function put($message, $level = 3)
+    /** A House job whose source record says the recording is $seconds long. */
+    private function jobOfLength(int $seconds): ArchiveJob
     {
-        $this->entries[] = ['level' => $level, 'message' => $message];
-        return true;
+        $cache = json_encode(['source' => 'house', 'duration_seconds' => $seconds], JSON_PRETTY_PRINT);
+        return new ArchiveJob(1, 'house', 'Test Video', '2025-01-01', 'https://video.richmondsunlight.com/house/floor/file.mp4', 'WEBVTT', null, null, $cache, null, null, 'aligned');
+    }
+
+    /** An item holding original MP4s of the given names and lengths, in seconds. */
+    private static function itemWith(array $lengths): array
+    {
+        $files = [['name' => 'va-house-20250101-1_meta.xml', 'source' => 'original']];
+        foreach ($lengths as $name => $length) {
+            $files[] = ['name' => $name, 'source' => 'original', 'size' => (string) (100000 * $length), 'length' => (string) $length];
+        }
+        return ['metadata' => ['identifier' => 'va-house-20250101-1'], 'files' => $files];
+    }
+
+    /**
+     * Until 2026-10 S3 keys had no file ID, so one video's download could
+     * overwrite another's, and the archive stage uploaded what it found: 51
+     * archive items hold another meeting's recording. A copy whose length is
+     * not the recording's is not uploaded.
+     */
+    public function testACopyOfAnotherRecordingIsNotUploaded(): void
+    {
+        $commands = [];
+        // File 14925: a 3,900-second meeting whose copy was 14924's 6,298 seconds.
+        $uploader = $this->uploader([[]], $commands, $downloads, 6298.41);
+
+        try {
+            $uploader->upload($this->jobOfLength(3900), []);
+            $this->fail('Expected the copy to be refused.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('another recording', $e->getMessage());
+        }
+        $this->assertSame([], $commands);
+    }
+
+    public function testACopyOfTheRecordingsLengthIsUploaded(): void
+    {
+        $commands = [];
+        $uploader = $this->uploader([[], self::itemWith(['va-house-20250101-1.mp4' => 3899.5])], $commands, $downloads, 3899.5);
+
+        $url = $uploader->upload($this->jobOfLength(3900), []);
+
+        $this->assertSame('https://archive.org/download/va-house-20250101-1/va-house-20250101-1.mp4', $url);
+        $this->assertCount(1, $commands);
+    }
+
+    public function testAVideoAlreadyThereOfTheRecordingsLengthIsKept(): void
+    {
+        $commands = [];
+        $uploader = $this->uploader([self::itemWith(['ia_video_abc.mp4' => 3901.2])], $commands, $downloads);
+
+        $url = $uploader->upload($this->jobOfLength(3900), []);
+
+        $this->assertSame('https://archive.org/download/va-house-20250101-1/ia_video_abc.mp4', $url);
+        $this->assertSame([], $commands);
+    }
+
+    /**
+     * An item already holding another recording (file 16763's held 16615's)
+     * gets the right one, and the job then points at it, not the larger one.
+     */
+    public function testAnItemHoldingAnotherRecordingGetsTheRightOne(): void
+    {
+        $commands = [];
+        $uploader = $this->uploader([
+            self::itemWith(['ia_video_g5ek.mp4' => 10666.18]),
+            self::itemWith(['ia_video_g5ek.mp4' => 10666.18, 'va-house-20250101-1.mp4' => 4018.0]),
+        ], $commands, $downloads, 4018.0);
+
+        $url = $uploader->upload($this->jobOfLength(4018), []);
+
+        $this->assertCount(1, $commands);
+        $this->assertSame('https://archive.org/download/va-house-20250101-1/va-house-20250101-1.mp4', $url);
+    }
+
+    /**
+     * File 16717's item already holds another recording under the name this
+     * upload uses. Uploading replaces it; until the archive lists the new
+     * length, the job waits rather than point at the old video.
+     */
+    public function testAReplacedVideoIsWaitedForUntilTheArchiveListsIt(): void
+    {
+        $commands = [];
+        $uploader = $this->uploader([self::itemWith(['va-house-20250101-1.mp4' => 10788.43])], $commands, $downloads, 3344.0);
+
+        try {
+            $uploader->upload($this->jobOfLength(3344), []);
+            $this->fail('Expected NotReadyYet.');
+        } catch (NotReadyYet $e) {
+            $this->assertCount(1, $commands, 'It was uploaded again.');
+        }
+    }
+
+    /** Without a recorded length there is nothing to compare, and nothing changes. */
+    public function testAVideoOfUnknownLengthIsUploadedAsBefore(): void
+    {
+        $commands = [];
+        $uploader = $this->uploader([[], self::item(true)], $commands, $downloads, 6298.41);
+
+        $this->assertNotNull($uploader->upload($this->job(), []));
+        $this->assertCount(1, $commands);
     }
 
     /** Our own videos come from the bucket, never over HTTPS through CloudFront. */
@@ -403,4 +504,16 @@ class TestLogger extends \Log
             @unlink($path);
         }
     }
+}
+
+class TestLogger extends \Log
+{
+    public array $entries = [];
+
+    public function put($message, $level = 3)
+    {
+        $this->entries[] = ['level' => $level, 'message' => $message];
+        return true;
+    }
+
 }

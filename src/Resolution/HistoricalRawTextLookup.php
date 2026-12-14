@@ -39,6 +39,9 @@ class HistoricalRawTextLookup
         if ($type === 'legislator' && NonNameText::matches($rawText)) {
             return null;
         }
+        if ($type === 'bill' && ChyronIgnoreList::default()->ignoresBill($rawText)) {
+            return null;
+        }
 
         $rows = array_values(array_filter(
             $this->fetchHistoricalMatches($rawText, $type),

@@ -47,10 +47,17 @@ class SpeakerTimeline
      * Prefers the recording's own start ("media_start"), then the meeting's
      * recorded start ("actual_start"), then the first speaker, which is right
      * only when the recording begins with someone speaking. A start that is
-     * impossible is ignored: one later than the first speaker, or, when the
+     * impossible is ignored: one later than every speaker, or, when the
      * video's length is known, one that would put a speaker past the end. A
      * meeting's recorded start is not always its recording's (a meeting split
      * across several recordings, for one).
+     *
+     * A start later than the first speaker is not impossible: the House's
+     * lists sometimes open with an entry made before the recording began (file
+     * 14923's, 51 minutes before). Until December 2026 such a start was thrown
+     * out for the first speaker, which put 105 videos' speakers late, 86 of
+     * them past the end. Those entries are not in the video; offset() leaves
+     * them out.
      *
      * @param array<string,mixed> $metadata the scraped record
      * @param string[] $speakerStarts raw speaker timestamps
@@ -83,7 +90,7 @@ class SpeakerTimeline
             if ($start === null) {
                 continue;
             }
-            if ($earliestSpeaker !== null && $start > $earliestSpeaker) {
+            if ($latestSpeaker !== null && $start > $latestSpeaker) {
                 continue;
             }
             if ($duration !== null && $latestSpeaker !== null && $latestSpeaker - $start > $duration) {
@@ -93,5 +100,18 @@ class SpeakerTimeline
         }
 
         return $earliestSpeaker;
+    }
+
+    /**
+     * Seconds into the recording at which a speaker entry falls, or null for
+     * an entry made before the recording began, which is not in the video.
+     */
+    public static function offset(string $value, int $recordingStart): ?int
+    {
+        $seconds = self::toSeconds($value);
+        if ($seconds === null || $seconds < $recordingStart) {
+            return null;
+        }
+        return $seconds - $recordingStart;
     }
 }

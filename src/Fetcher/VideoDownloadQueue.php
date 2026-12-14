@@ -24,6 +24,15 @@ class VideoDownloadQueue
     }
 
     /**
+     * Whether a video of this date and kind is downloaded at all; see FLOOR_FROM
+     * and COMMITTEES_FROM. The same rule as pendingWhere().
+     */
+    public static function wants(string $date, ?string $eventType): bool
+    {
+        return $date >= self::COMMITTEES_FROM || ($date >= self::FLOOR_FROM && $eventType === 'floor');
+    }
+
+    /**
      * Videos with scraped metadata that are not yet on S3 or archive.org.
      * YouTube sources are excluded: they are staged by hand with
      * scripts/fetch_youtube_uploads.sh. Floor sessions from FLOOR_FROM on and

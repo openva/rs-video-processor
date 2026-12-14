@@ -71,6 +71,24 @@ class LinkAuditTest extends TestCase
         $this->assertSame([['bill_wrong_type', 'HB1138']], $this->audit(18758));
     }
 
+    /** A calendar heading in the bill's place ("SENATE BILLS ON ..."), linked to a bill. */
+    public function testFindsABillLinkedFromAHeading(): void
+    {
+        $this->index(18758, 'ATE BULLS 0', 'bill', L::HB277_2026);
+        $this->assertSame([['bill_not_a_bill', 'ATE BULLS 0']], $this->audit(18758));
+    }
+
+    /** Banners, rooms and committee names in the name plate's place. */
+    public function testFindsASpeakerLinkedFromABanner(): void
+    {
+        $this->index(5136, 'SENATE OF VIRGINIA A', 'legislator', L::WILL_DAVIS);
+        $this->index(5136, 'A EE', 'legislator', L::WILL_DAVIS);
+        $this->assertSame(
+            [['speaker_not_a_name', 'SENATE OF VIRGINIA A'], ['speaker_not_a_name', 'A EE']],
+            $this->audit(5136)
+        );
+    }
+
     public function testIgnoresRowsNotLinkedOrIgnored(): void
     {
         $this->index(18758, 'HB 277', 'bill', null);

@@ -4,6 +4,7 @@ namespace RichmondSunlight\VideoProcessor\Maintenance;
 
 use PDO;
 use RichmondSunlight\VideoProcessor\Resolution\FuzzyMatcher\BillNumberMatcher;
+use RichmondSunlight\VideoProcessor\Resolution\ChyronIgnoreList;
 use RichmondSunlight\VideoProcessor\Resolution\NonNameText;
 use RichmondSunlight\VideoProcessor\Resolution\SessionCalendar;
 
@@ -15,7 +16,8 @@ use RichmondSunlight\VideoProcessor\Resolution\SessionCalendar;
  *  - speaker_not_a_name: a speaker linked from text that names no one ("Public Testimony");
  *  - bill_out_of_play: a bill that a video that day can't show (SessionCalendar): another
  *    session's (reconvened sessions matched to 2019's bills) or one not yet introduced;
- *  - bill_wrong_type: a bill of another type than the chyron reads (HB 1138 taken for HJ 1138).
+ *  - bill_wrong_type: a bill of another type than the chyron reads (HB 1138 taken for HJ 1138);
+ *  - bill_not_a_bill: a bill linked from a calendar heading or the like (config/chyron_ignore.yaml).
  *
  * Each was found in production in December 2026, thousands of times. bin/audit_data.php reports
  * them; IndexLinkRepairer unlinks them and resolves the rows again.
@@ -100,6 +102,9 @@ class LinkAudit
             return $this->personInOffice($linkedId, $date) ? null : 'speaker_out_of_office';
         }
         if ($type === 'bill') {
+            if (ChyronIgnoreList::default()->ignoresBill($raw)) {
+                return 'bill_not_a_bill';
+            }
             if (!$this->calendar->isInPlay($linkedId, $date)) {
                 return 'bill_out_of_play';
             }

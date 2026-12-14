@@ -64,8 +64,8 @@ class SpeakerTimelineTest extends TestCase
         $this->assertSame('00:24:17', $pdo->query('SELECT time FROM video_index ORDER BY id LIMIT 1')->fetchColumn());
     }
 
-    /** A recorded start after someone has already spoken cannot be the recording's start. */
-    public function testStartAfterTheFirstSpeakerFallsBackToTheFirstSpeaker(): void
+    /** A recorded start after everyone has spoken cannot be the recording's start. */
+    public function testStartAfterEverySpeakerFallsBackToTheFirstSpeaker(): void
     {
         $pdo = $this->pdo();
         (new MetadataIndexer($pdo))->index(1, $this->metadata(['actual_start' => '2025-02-12T12:30:00']));
@@ -127,6 +127,64 @@ class SpeakerTimelineTest extends TestCase
 
         $this->assertSame(0.0, $segments[0]['start'], 'Falls back to measuring from the first speaker.');
         $this->assertSame(480.0, $segments[1]['start']);
+    }
+
+    /**
+     * The House's speaker lists sometimes open with an entry made before the
+     * recording began. File 14923 (Criminal Subcommittee, 2026-02-02) lists
+     * "Delegate Watts" at 15:26:44; the recording began at 16:17:32 and ran
+     * 6,373 seconds. Measuring from that entry put every speaker 51 minutes
+     * late, 25 of them past the end of the video.
+     *
+     * @return array<string,mixed>
+     */
+    private function strayEntryMetadata(): array
+    {
+        return [
+            'actual_start' => '2026-02-02T16:17:32',
+            'duration_seconds' => 6373,
+            'speakers' => [
+                ['name' => 'Delegate Watts', 'start_time' => '2026-02-02T15:26:44.227'],
+                ['name' => 'Delegate Gardner', 'start_time' => '2026-02-02T16:38:41.11'],
+                ['name' => 'Delegate Delaney', 'start_time' => '2026-02-02T17:50:24.337'],
+            ],
+        ];
+    }
+
+    public function testEntryBeforeTheRecordingDoesNotMoveTheStart(): void
+    {
+        $metadata = $this->strayEntryMetadata();
+        $starts = array_column($metadata['speakers'], 'start_time');
+
+        $this->assertSame(
+            \RichmondSunlight\VideoProcessor\Analysis\Metadata\SpeakerTimeline::toSeconds('2026-02-02T16:17:32'),
+            \RichmondSunlight\VideoProcessor\Analysis\Metadata\SpeakerTimeline::recordingStart($metadata, $starts)
+        );
+    }
+
+    public function testIndexerLeavesOutEntriesBeforeTheRecording(): void
+    {
+        $pdo = $this->pdo();
+        (new MetadataIndexer($pdo))->index(14923, $this->strayEntryMetadata());
+
+        $rows = $pdo->query('SELECT raw_text, time FROM video_index ORDER BY time')->fetchAll(PDO::FETCH_ASSOC);
+        $this->assertSame(
+            [
+                ['raw_text' => 'Delegate Gardner', 'time' => '00:21:09'],
+                ['raw_text' => 'Delegate Delaney', 'time' => '01:32:52'],
+            ],
+            $rows
+        );
+    }
+
+    public function testExtractorLeavesOutEntriesBeforeTheRecording(): void
+    {
+        $segments = (new SpeakerMetadataExtractor())->extract($this->strayEntryMetadata());
+
+        $this->assertSame(
+            [['name' => 'Gardner', 'start' => 1269.0], ['name' => 'Delaney', 'start' => 5572.0]],
+            $segments
+        );
     }
 
     public function testStartThatKeepsSpeakersInsideTheVideoIsUsed(): void

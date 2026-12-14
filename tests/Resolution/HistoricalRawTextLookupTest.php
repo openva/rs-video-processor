@@ -35,9 +35,9 @@ class HistoricalRawTextLookupTest extends TestCase
 
     public function testReturnsNullWhenHistoryIsAmbiguous(): void
     {
-        $this->insertHistoricalMatch('Senator S', 'legislator', L::SCOTT_SUROVELL, 3);
-        $this->insertHistoricalMatch('Senator S', 'legislator', L::RICHARD_STUART, 3);
-        $this->assertNull($this->lookup->lookup('Senator S', 'legislator', '2025-12-05'));
+        $this->insertHistoricalMatch('SENATOR SUROVEL', 'legislator', L::SCOTT_SUROVELL, 3);
+        $this->insertHistoricalMatch('SENATOR SUROVEL', 'legislator', L::RICHARD_STUART, 3);
+        $this->assertNull($this->lookup->lookup('SENATOR SUROVEL', 'legislator', '2025-12-05'));
     }
 
     public function testReturnsClearLegislatorConsensus(): void
@@ -50,16 +50,16 @@ class HistoricalRawTextLookupTest extends TestCase
 
     public function testMajorityAbove80PercentPasses(): void
     {
-        $this->insertHistoricalMatch('Senator S', 'legislator', L::SCOTT_SUROVELL, 9);
-        $this->insertHistoricalMatch('Senator S', 'legislator', L::RICHARD_STUART, 1);
-        $this->assertSame(L::SCOTT_SUROVELL, $this->lookup->lookup('Senator S', 'legislator', '2025-12-05')['id']);
+        $this->insertHistoricalMatch('SENATOR SUROVEL', 'legislator', L::SCOTT_SUROVELL, 9);
+        $this->insertHistoricalMatch('SENATOR SUROVEL', 'legislator', L::RICHARD_STUART, 1);
+        $this->assertSame(L::SCOTT_SUROVELL, $this->lookup->lookup('SENATOR SUROVEL', 'legislator', '2025-12-05')['id']);
     }
 
     public function testMajorityAt80PercentPasses(): void
     {
-        $this->insertHistoricalMatch('Senator S', 'legislator', L::SCOTT_SUROVELL, 4);
-        $this->insertHistoricalMatch('Senator S', 'legislator', L::RICHARD_STUART, 1);
-        $this->assertSame(L::SCOTT_SUROVELL, $this->lookup->lookup('Senator S', 'legislator', '2025-12-05')['id']);
+        $this->insertHistoricalMatch('SENATOR SUROVEL', 'legislator', L::SCOTT_SUROVELL, 4);
+        $this->insertHistoricalMatch('SENATOR SUROVEL', 'legislator', L::RICHARD_STUART, 1);
+        $this->assertSame(L::SCOTT_SUROVELL, $this->lookup->lookup('SENATOR SUROVEL', 'legislator', '2025-12-05')['id']);
     }
 
     // --- only what's possible on the video's date ---
@@ -83,6 +83,13 @@ class HistoricalRawTextLookupTest extends TestCase
         // "HAC Analyst" was linked to Del. McQuinn 450 times; that history must not relink it.
         $this->insertHistoricalMatch('HAC Analyst', 'legislator', L::SCOTT_SUROVELL, 450);
         $this->assertNull($this->lookup->lookup('HAC Analyst', 'legislator', '2025-12-05'));
+    }
+
+    /** A calendar heading's past links must not link it again. */
+    public function testNeverMatchesABillHeading(): void
+    {
+        $this->insertHistoricalMatch('ATE BULLS 0', 'bill', L::HB277_2026, 20);
+        $this->assertNull($this->lookup->lookup('ATE BULLS 0', 'bill', '2026-02-02'));
     }
 
     public function testReturnsClearBillConsensus(): void

@@ -34,8 +34,11 @@ class SpeakerMetadataExtractor
         $segments = [];
         foreach ($raw as $entry) {
             if ($baseline !== null && SpeakerTimeline::isTimestamp($entry['start'])) {
-                $ts = SpeakerTimeline::toSeconds($entry['start']);
-                $seconds = ($ts !== null) ? (float) max(0, $ts - $baseline) : 0.0;
+                $offset = SpeakerTimeline::offset($entry['start'], $baseline);
+                if ($offset === null) {
+                    continue;
+                }
+                $seconds = (float) $offset;
             } else {
                 $seconds = $this->parseTime($entry['start']);
             }

@@ -60,7 +60,10 @@ class MetadataIndexer
             }
 
             if ($recordingStart !== null && SpeakerTimeline::isTimestamp($speaker['start_time'])) {
-                $seconds = max(0, (SpeakerTimeline::toSeconds($speaker['start_time']) ?? $recordingStart) - $recordingStart);
+                $seconds = SpeakerTimeline::offset($speaker['start_time'], $recordingStart);
+                if ($seconds === null) {
+                    continue;
+                }
             } else {
                 // Already in HH:MM:SS format, parse to seconds
                 $seconds = $this->parseTimeToSeconds($speaker['start_time']);
