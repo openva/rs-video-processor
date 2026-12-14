@@ -48,7 +48,7 @@ class RawTextResolver
             throw new \RuntimeException("File {$fileId} not found");
         }
 
-        $this->logger?->put("Starting resolution for file_id={$fileId} (session={$fileMetadata['session_id']})", 2);
+        $this->logger?->put("Starting resolution for file_id={$fileId} (date={$fileMetadata['date']})", 2);
 
         // Fetch entries to process
         $entries = $this->fetchEntries($fileId, $force, $type);
@@ -72,7 +72,8 @@ class RawTextResolver
             $context = [
                 'file_id' => $fileId,
                 'screenshot' => $entry['screenshot'],
-                'session_id' => $fileMetadata['session_id'],
+                // Which people and bills a video can show depends on its date (see SessionCalendar).
+                'date' => substr((string) $fileMetadata['date'], 0, 10),
                 'video_index_cache' => $fileMetadata['video_index_cache'],
                 'chamber' => $fileMetadata['chamber'],
             ];
@@ -91,7 +92,7 @@ class RawTextResolver
                 $result = $this->historicalLookup->lookup(
                     $entry['raw_text'],
                     $entryType,
-                    $fileMetadata['session_id']
+                    $context['date']
                 );
             }
 
@@ -197,14 +198,9 @@ class RawTextResolver
                 f.id,
                 f.chamber,
                 f.video_index_cache,
-                f.date,
-                s.id AS session_id
+                f.date
             FROM files f
-            LEFT JOIN sessions s ON f.date >= s.date_started
-                AND (s.date_ended IS NULL OR f.date <= s.date_ended)
             WHERE f.id = :id
-            ORDER BY s.date_started DESC
-            LIMIT 1
         ');
 
         $stmt->execute([':id' => $fileId]);

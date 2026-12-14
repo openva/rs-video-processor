@@ -115,6 +115,16 @@ class BillNumberMatcherTest extends TestCase
         }
     }
 
+    public function testWritesNumbersAsTheBillsTableDoes(): void
+    {
+        $this->assertSame('hb1138', $this->matcher->databaseNumber('house', 'bill', '1138'));
+        $this->assertSame('hj1138', $this->matcher->databaseNumber('house', 'joint_resolution', '1138'));
+        $this->assertSame('hr12', $this->matcher->databaseNumber('house', 'resolution', '12'));
+        $this->assertSame('sb142', $this->matcher->databaseNumber('senate', 'bill', '142'));
+        $this->assertSame('sj3', $this->matcher->databaseNumber('senate', 'joint_resolution', '3'));
+        $this->assertSame('sr142', $this->matcher->databaseNumber('senate', 'resolution', '142'));
+    }
+
     public function testFormatsBillNumber(): void
     {
         $formatted = $this->matcher->formatBillNumber('house', 'bill', '1234');
@@ -158,6 +168,45 @@ class BillNumberMatcherTest extends TestCase
 
         $this->assertSame('house', $result['chamber']);
         $this->assertSame('123', $result['number']);
+    }
+
+    /**
+     * @dataProvider correctlyReadNumbers
+     */
+    public function testLeavesACorrectlyReadNumberAlone(string $raw, string $chamber, string $type, string $number): void
+    {
+        // The prefix corrections once rewrote digits inside the number: "SB 131" became HB 1,
+        // since "131" looked like "I3" (an OCR'd "HB") followed by a digit.
+        $result = $this->matcher->parseBillNumber($raw);
+        $this->assertSame([$chamber, $type, $number], [$result['chamber'], $result['type'], $result['number']]);
+    }
+
+    public static function correctlyReadNumbers(): array
+    {
+        // Each was parsed as another bill in production.
+        return [
+            ['SB 131', 'senate', 'bill', '131'],
+            ['SB 1355', 'senate', 'bill', '1355'],
+            ['HB 1301', 'house', 'bill', '1301'],
+            ['HB 587', 'house', 'bill', '587'],
+            ['HB 181', 'house', 'bill', '181'],
+            ['SB 582', 'senate', 'bill', '582'],
+            ['HB 189', 'house', 'bill', '189'],
+            ['SB 1367', 'senate', 'bill', '1367'],
+        ];
+    }
+
+    public function testDoesNotCorrectTextThatHasAPrefix(): void
+    {
+        // "SB 13 51" was read as HB 51: the "1 3 5" looked like an OCR'd "HB". With a prefix
+        // already there, a correction can only make another bill of it.
+        $this->assertNull($this->matcher->parseBillNumber('SB 13 51'));
+    }
+
+    public function testCorrectsOnlyThePrefix(): void
+    {
+        $result = $this->matcher->parseBillNumber('H8 131');
+        $this->assertSame(['house', 'bill', '131'], [$result['chamber'], $result['type'], $result['number']]);
     }
 
     public function testCorrectsPrefixOcrError_H8_to_HB(): void

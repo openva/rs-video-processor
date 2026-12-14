@@ -8,9 +8,10 @@ use PDO;
  * Resolves raw_text → linked_id by looking up the accumulated history of
  * previously resolved entries in video_index.
  *
- * Requires ≥3 prior uses of the same raw_text+type and ≥80% of those uses
- * to agree on the same linked_id. Also validates that the candidate is active
- * in the current session before returning a match.
+ * Only past matches that are possible on the video's date count: legislators then in office,
+ * and bills a video that day can show (SessionCalendar). Of those, there must be ≥3, and ≥80%
+ * must agree. Counting every past match first let years of history outvote the present: "HB277"
+ * meant 2019's HB 277 thousands of times, and "Delegate Davis" meant Glenn Davis for a decade.
  */
 class HistoricalRawTextLookup
 {
@@ -18,27 +19,40 @@ class HistoricalRawTextLookup
     private const MIN_MAJORITY_FRACTION = 0.80;
     private const CONFIDENCE = 65.0;
 
-    public function __construct(private PDO $pdo)
+    private SessionCalendar $calendar;
+
+    public function __construct(private PDO $pdo, ?SessionCalendar $calendar = null)
     {
+        $this->calendar = $calendar ?? new SessionCalendar($pdo);
     }
 
     /**
+     * @param string|null $date The video's date, YYYY-MM-DD
      * @return array{id: int, name?: string, number?: string, confidence: float}|null
      */
-    public function lookup(string $rawText, string $type, ?int $sessionId): ?array
+    public function lookup(string $rawText, string $type, ?string $date): ?array
     {
-        if ($sessionId === null) {
+        if ($date === null || $date === '' || !in_array($type, ['legislator', 'bill'], true)) {
+            return null;
+        }
+        $date = substr($date, 0, 10);
+        if ($type === 'legislator' && NonNameText::matches($rawText)) {
             return null;
         }
 
-        $rows = $this->fetchHistoricalMatches($rawText, $type);
+        $rows = array_values(array_filter(
+            $this->fetchHistoricalMatches($rawText, $type),
+            fn($row) => $type === 'bill'
+                ? $this->calendar->isInPlay((int) $row['linked_id'], $date)
+                : $this->inOffice((int) $row['linked_id'], $date)
+        ));
         $linkedId = $this->pickConsensusId($rows);
 
         if ($linkedId === null) {
             return null;
         }
 
-        return $this->buildValidatedResult($linkedId, $type, $sessionId);
+        return $type === 'bill' ? $this->billResult($linkedId) : $this->legislatorResult($linkedId);
     }
 
     /**
@@ -83,70 +97,35 @@ class HistoricalRawTextLookup
         return (int) $rows[0]['linked_id'];
     }
 
-    /**
-     * Validates the linked_id is active in the current session and fetches
-     * the name/number for the result array.
-     *
-     * @return array{id: int, name?: string, number?: string, confidence: float}|null
-     */
-    private function buildValidatedResult(int $linkedId, string $type, int $sessionId): ?array
+    private function inOffice(int $personId, string $date): bool
     {
-        if ($type === 'legislator') {
-            return $this->buildLegislatorResult($linkedId, $sessionId);
-        }
-
-        if ($type === 'bill') {
-            return $this->buildBillResult($linkedId, $sessionId);
-        }
-
-        return null;
+        $stmt = $this->pdo->prepare('SELECT 1 FROM terms
+            WHERE person_id = :id AND date_started <= :started
+              AND (date_ended IS NULL OR date_ended >= :ended)
+            LIMIT 1');
+        $stmt->execute([':id' => $personId, ':started' => $date, ':ended' => $date]);
+        return (bool) $stmt->fetchColumn();
     }
 
     /**
      * @return array{id: int, name: string, confidence: float}|null
      */
-    private function buildLegislatorResult(int $linkedId, int $sessionId): ?array
+    private function legislatorResult(int $personId): ?array
     {
-        // Verify the person has a term overlapping the session, then fetch name.
-        // Uses date comparison against session boundaries to avoid CURDATE() —
-        // works in both MySQL (production) and SQLite (tests).
-        $stmt = $this->pdo->prepare('
-            SELECT p.name
-            FROM people p
-            INNER JOIN terms t ON t.person_id = p.id
-            INNER JOIN sessions s ON s.id = :session_id
-            WHERE p.id = :linked_id
-              AND t.date_started <= s.date_started
-              AND (t.date_ended IS NULL OR t.date_ended > s.date_started)
-            LIMIT 1
-        ');
-        $stmt->execute([':linked_id' => $linkedId, ':session_id' => $sessionId]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        if (!$row) {
-            return null;
-        }
-
-        return ['id' => $linkedId, 'name' => $row['name'], 'confidence' => self::CONFIDENCE];
+        $stmt = $this->pdo->prepare('SELECT name FROM people WHERE id = :id');
+        $stmt->execute([':id' => $personId]);
+        $name = $stmt->fetchColumn();
+        return $name === false ? null : ['id' => $personId, 'name' => (string) $name, 'confidence' => self::CONFIDENCE];
     }
 
     /**
      * @return array{id: int, number: string, confidence: float}|null
      */
-    private function buildBillResult(int $linkedId, int $sessionId): ?array
+    private function billResult(int $billId): ?array
     {
-        $stmt = $this->pdo->prepare('
-            SELECT number FROM bills
-            WHERE id = :id AND session_id = :session_id
-            LIMIT 1
-        ');
-        $stmt->execute([':id' => $linkedId, ':session_id' => $sessionId]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        if (!$row) {
-            return null;
-        }
-
-        return ['id' => $linkedId, 'number' => $row['number'], 'confidence' => self::CONFIDENCE];
+        $stmt = $this->pdo->prepare('SELECT number FROM bills WHERE id = :id');
+        $stmt->execute([':id' => $billId]);
+        $number = $stmt->fetchColumn();
+        return $number === false ? null : ['id' => $billId, 'number' => (string) $number, 'confidence' => self::CONFIDENCE];
     }
 }

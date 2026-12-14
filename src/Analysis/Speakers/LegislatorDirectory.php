@@ -4,6 +4,7 @@ namespace RichmondSunlight\VideoProcessor\Analysis\Speakers;
 
 use PDO;
 use RichmondSunlight\VideoProcessor\Resolution\FuzzyMatcher\NameMatcher;
+use RichmondSunlight\VideoProcessor\Resolution\NonNameText;
 
 /**
  * Matches a speaker's name, from a name plate or an official speaker list, to
@@ -87,6 +88,9 @@ class LegislatorDirectory
 
     private function bestMatch(string $name, string $date, ?string $chamber): ?int
     {
+        if (NonNameText::matches($name)) {
+            return null;
+        }
         $extracted = $this->nameMatcher->extractLegislatorName($this->clean($name));
         if ($extracted['cleaned'] === '') {
             return null;

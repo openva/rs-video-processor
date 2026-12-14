@@ -122,6 +122,7 @@ echo ""
 # Step 7: Resolve raw text to database references
 echo "[7/9] Resolving raw text..."
 run_step "resolve raw text" php "$SCRIPT_DIR/resolve_raw_text.php"
+run_step "audit recent links" php "$SCRIPT_DIR/audit_data.php" --recent-days=30 --alert
 echo ""
 
 # Step 8: Upload to Internet Archive (parallel)

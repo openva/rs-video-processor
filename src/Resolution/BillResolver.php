@@ -8,29 +8,33 @@ use RichmondSunlight\VideoProcessor\Resolution\FuzzyMatcher\BillNumberMatcher;
 /**
  * Resolves bill numbers from raw text to bills.id.
  * Uses strict validation to prevent false matches (wrong bill is worse than no match).
+ *
+ * Which bills a video can show depends on its date, not on one session (see SessionCalendar),
+ * and a bill's number includes its type: HB 1138 is not HJ 1138.
  */
 class BillResolver
 {
     private BillNumberMatcher $billMatcher;
     private ContextAnalyzer $contextAnalyzer;
 
-    /** @var array<string, array<int, array<string, mixed>>> Cached bills by session+chamber */
-    private array $billCache = [];
+    private SessionCalendar $calendar;
 
     public function __construct(
         private PDO $pdo,
         ?BillNumberMatcher $billMatcher = null,
-        ?ContextAnalyzer $contextAnalyzer = null
+        ?ContextAnalyzer $contextAnalyzer = null,
+        ?SessionCalendar $calendar = null
     ) {
         $this->billMatcher = $billMatcher ?? new BillNumberMatcher();
         $this->contextAnalyzer = $contextAnalyzer ?? new ContextAnalyzer($pdo);
+        $this->calendar = $calendar ?? new SessionCalendar($pdo);
     }
 
     /**
      * Resolve a bill number to a bills.id.
      *
      * @param string $rawText Raw OCR text
-     * @param array<string, mixed> $context Context including file_id, screenshot, session_id, etc.
+     * @param array<string, mixed> $context Context including date (the video's, YYYY-MM-DD), file_id, screenshot
      * @param float $confidenceThreshold Minimum confidence score (0-100) required to match
      * @return array{id: int, number: string, confidence: float}|null Match result or null
      */
@@ -43,10 +47,11 @@ class BillResolver
             return null;
         }
 
-        $sessionId = $context['session_id'] ?? null;
-        if ($sessionId === null) {
+        $date = $context['date'] ?? null;
+        if ($date === null || $date === '') {
             return null;
         }
+        $date = substr((string) $date, 0, 10);
 
         // Get temporal context
         $temporalContext = [];
@@ -62,15 +67,15 @@ class BillResolver
         $meetingContext = $this->contextAnalyzer->extractMeetingContext($context);
 
         // Try exact match first
-        $exactMatch = $this->findBill($sessionId, $parsed['chamber'], $parsed['number']);
+        $exactId = $this->findBill($date, $parsed, $parsed['number']);
 
-        if ($exactMatch) {
+        if ($exactId !== null) {
             $confidence = 100.0;
 
             // Validate against context for confidence boosting
             $inAgenda = $this->contextAnalyzer->inAgenda((int)$parsed['number'], $meetingContext['agenda_bills']);
             $inAdjacentFrames = !empty($temporalContext) &&
-                $this->contextAnalyzer->inAdjacentFrames($exactMatch['id'], $temporalContext);
+                $this->contextAnalyzer->inAdjacentFrames($exactId, $temporalContext);
 
             // Confidence levels based on validation
             if ($inAgenda) {
@@ -85,7 +90,7 @@ class BillResolver
 
             if ($confidence >= $confidenceThreshold) {
                 return [
-                    'id' => $exactMatch['id'],
+                    'id' => $exactId,
                     'number' => $this->billMatcher->formatBillNumber(
                         $parsed['chamber'],
                         $parsed['type'],
@@ -101,11 +106,11 @@ class BillResolver
             $variations = $this->billMatcher->generateNumberVariations($parsed['number']);
 
             foreach ($variations as $variant) {
-                $candidate = $this->findBill($sessionId, $parsed['chamber'], $variant);
+                $candidateId = $this->findBill($date, $parsed, $variant);
 
-                if ($candidate && $this->contextAnalyzer->inAgenda((int)$variant, $meetingContext['agenda_bills'])) {
+                if ($candidateId !== null && $this->contextAnalyzer->inAgenda((int)$variant, $meetingContext['agenda_bills'])) {
                     return [
-                        'id' => $candidate['id'],
+                        'id' => $candidateId,
                         'number' => $this->billMatcher->formatBillNumber(
                             $parsed['chamber'],
                             $parsed['type'],
@@ -119,23 +124,21 @@ class BillResolver
 
         // Fallback: Use temporal consensus (if very strong)
         if (!empty($temporalContext)) {
-            $consensusId = $this->contextAnalyzer->findConsensusMatch($temporalContext, 5); // Require 5+ occurrences
+            // Only the bills around it vote: speakers' linked_ids are people, not bills.
+            $nearbyBills = array_values(array_filter($temporalContext, fn($record) => ($record['type'] ?? null) === 'bill'));
+            $consensusId = $this->contextAnalyzer->findConsensusMatch($nearbyBills, 5); // Require 5+ occurrences
 
-            if ($consensusId !== null) {
-                // Find this bill in our session
+            if ($consensusId !== null && $this->calendar->isInPlay($consensusId, $date)) {
                 $bill = $this->findBillById($consensusId);
+                $prefix = substr($this->billMatcher->databaseNumber($parsed['chamber'], $parsed['type'], '0'), 0, 2);
 
-                if ($bill && $bill['session_id'] == $sessionId) {
-                    // Verify it matches expected chamber
-                    $billChamber = $this->determineChamberFromBillNumber($bill['number']);
-
-                    if ($billChamber === $parsed['chamber']) {
-                        return [
-                            'id' => $bill['id'],
-                            'number' => $bill['number'],
-                            'confidence' => 88.0, // Lower confidence, but strong temporal consensus
-                        ];
-                    }
+                // Of the same chamber and type as what was read.
+                if ($bill && str_starts_with(strtolower((string) $bill['number']), $prefix)) {
+                    return [
+                        'id' => (int) $bill['id'],
+                        'number' => $bill['number'],
+                        'confidence' => 88.0, // Lower confidence, but strong temporal consensus
+                    ];
                 }
             }
         }
@@ -144,31 +147,16 @@ class BillResolver
     }
 
     /**
-     * Find a bill by session, chamber, and number.
+     * The bill of this chamber, type and number that a video on this date shows.
      *
-     * @return array<string, mixed>|null
+     * @param array{chamber:string, type:string} $parsed
      */
-    private function findBill(int $sessionId, string $chamber, string $number): ?array
+    private function findBill(string $date, array $parsed, string $number): ?int
     {
-        $cacheKey = "{$sessionId}_{$chamber}";
-
-        if (!isset($this->billCache[$cacheKey])) {
-            $this->loadBillsForSession($sessionId, $chamber);
-        }
-
-        $bills = $this->billCache[$cacheKey] ?? [];
-
-        foreach ($bills as $bill) {
-            // Match by number (case-insensitive, strip leading zeros)
-            $billNum = ltrim(preg_replace('/[^0-9]/', '', $bill['number']), '0') ?: '0';
-            $searchNum = ltrim($number, '0') ?: '0';
-
-            if ($billNum === $searchNum) {
-                return $bill;
-            }
-        }
-
-        return null;
+        return $this->calendar->findBill(
+            $date,
+            $this->billMatcher->databaseNumber($parsed['chamber'], $parsed['type'], $number)
+        );
     }
 
     /**
@@ -188,41 +176,5 @@ class BillResolver
         $result = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return $result ?: null;
-    }
-
-    /**
-     * Load all bills for a session and chamber into cache.
-     */
-    private function loadBillsForSession(int $sessionId, string $chamber): void
-    {
-        $cacheKey = "{$sessionId}_{$chamber}";
-
-        $stmt = $this->pdo->prepare('
-            SELECT id, session_id, number, chamber
-            FROM bills
-            WHERE session_id = :session_id
-            AND chamber = :chamber
-        ');
-
-        $stmt->execute([
-            ':session_id' => $sessionId,
-            ':chamber' => $chamber,
-        ]);
-
-        $this->billCache[$cacheKey] = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    }
-
-    /**
-     * Determine chamber from bill number (e.g., "HB123" → "house").
-     */
-    private function determineChamberFromBillNumber(string $billNumber): ?string
-    {
-        $prefix = strtoupper(substr($billNumber, 0, 1));
-
-        return match ($prefix) {
-            'H' => 'house',
-            'S' => 'senate',
-            default => null,
-        };
     }
 }

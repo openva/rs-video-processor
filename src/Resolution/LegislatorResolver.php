@@ -7,13 +7,18 @@ use RichmondSunlight\VideoProcessor\Resolution\FuzzyMatcher\NameMatcher;
 
 /**
  * Resolves legislator names from raw text to people.id.
+ *
+ * Candidates are the people in office on the video's date. They were once the members of the
+ * session containing it, so a video between sessions (every reconvened session and interim
+ * meeting) matched no one, and someone whose term ended as a session began stayed a candidate
+ * all session. Text that is plainly not a name ("Public Testimony") is never matched.
  */
 class LegislatorResolver
 {
     private NameMatcher $nameMatcher;
     private ContextAnalyzer $contextAnalyzer;
 
-    /** @var array<int, array<int, array<string, mixed>>> Cached legislators by session */
+    /** @var array<string, array<int, array<string, mixed>>> Cached legislators by date */
     private array $legislatorCache = [];
 
     public function __construct(
@@ -29,7 +34,7 @@ class LegislatorResolver
      * Resolve a legislator name to a person ID.
      *
      * @param string $rawText Raw OCR text
-     * @param array<string, mixed> $context Context including file_id, screenshot, session_id, etc.
+     * @param array<string, mixed> $context Context including date (the video's, YYYY-MM-DD), file_id, screenshot
      * @param float $confidenceThreshold Minimum confidence score (0-100) required to match
      * @return array{id: int, name: string, confidence: float}|null Match result or null
      */
@@ -43,12 +48,16 @@ class LegislatorResolver
         }
 
         // Get candidates
-        $sessionId = $context['session_id'] ?? null;
-        if ($sessionId === null) {
+        if (NonNameText::matches($rawText)) {
             return null;
         }
 
-        $candidates = $this->loadLegislatorCandidates($sessionId);
+        $date = $context['date'] ?? null;
+        if ($date === null || $date === '') {
+            return null;
+        }
+
+        $candidates = $this->loadLegislatorCandidates(substr((string) $date, 0, 10));
 
         if (empty($candidates)) {
             return null;
@@ -57,11 +66,15 @@ class LegislatorResolver
         // Get temporal context
         $temporalContext = [];
         if (isset($context['file_id']) && isset($context['screenshot'])) {
-            $temporalContext = $this->contextAnalyzer->getTemporalContext(
-                $context['file_id'],
-                $context['screenshot'],
-                5 // ±5 seconds
-            );
+            // Only the speakers around it: bills' linked_ids are bills, not people.
+            $temporalContext = array_values(array_filter(
+                $this->contextAnalyzer->getTemporalContext(
+                    $context['file_id'],
+                    $context['screenshot'],
+                    5 // ±5 seconds
+                ),
+                fn($record) => ($record['type'] ?? null) === 'legislator'
+            ));
         }
 
         // Get meeting context (speaker list)
@@ -118,13 +131,17 @@ class LegislatorResolver
         // Sort by confidence descending
         usort($scored, fn($a, $b) => $b['confidence'] <=> $a['confidence']);
 
-        // Return best match if above threshold
+        // Return best match if above threshold, unless someone else matches as well: a wrong
+        // legislator is worse than none.
         if (!empty($scored) && $scored[0]['confidence'] >= $confidenceThreshold) {
+            if (isset($scored[1]) && $scored[1]['confidence'] === $scored[0]['confidence']) {
+                return null;
+            }
             return $scored[0];
         }
 
-        // Fallback: Use temporal consensus (only if text looks like a name)
-        if (!empty($temporalContext) && !$this->isNonNameText($extracted['cleaned'])) {
+        // Fallback: Use temporal consensus
+        if (!empty($temporalContext)) {
             $consensusId = $this->contextAnalyzer->findConsensusMatch($temporalContext, 3);
             if ($consensusId !== null) {
                 // Find this legislator in our candidates
@@ -144,38 +161,14 @@ class LegislatorResolver
     }
 
     /**
-     * Check if text contains obvious non-name terms that should never match legislators.
-     * Prevents titles, roles, and job descriptions from being matched via temporal consensus.
-     */
-    private function isNonNameText(string $text): bool
-    {
-        $nonNameTerms = [
-            'staff', 'attorney', 'counsel', 'clerk', 'director', 'manager',
-            'assistant', 'secretary', 'chair', 'chairman', 'chairwoman',
-            'vice', 'president', 'officer', 'coordinator', 'analyst',
-            'advisor', 'administrator', 'executive', 'chief', 'commissioner',
-            'committee', 'subcommittee', 'member', 'representative',
-        ];
-
-        $lowerText = strtolower($text);
-        foreach ($nonNameTerms as $term) {
-            if (str_contains($lowerText, $term)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * Load all legislators for a session.
+     * Load the legislators in office on a date.
      *
      * @return array<int, array<string, mixed>>
      */
-    private function loadLegislatorCandidates(int $sessionId): array
+    private function loadLegislatorCandidates(string $date): array
     {
-        if (isset($this->legislatorCache[$sessionId])) {
-            return $this->legislatorCache[$sessionId];
+        if (isset($this->legislatorCache[$date])) {
+            return $this->legislatorCache[$date];
         }
 
         $stmt = $this->pdo->prepare('
@@ -187,15 +180,14 @@ class LegislatorResolver
                 t.district_id AS district
             FROM people p
             INNER JOIN terms t ON p.id = t.person_id
-            INNER JOIN sessions s ON s.id = :session_id
-                AND (s.date_ended IS NULL OR t.date_started <= s.date_ended)
-                AND (t.date_ended IS NULL OR t.date_ended > s.date_started)
+                AND t.date_started <= :started
+                AND (t.date_ended IS NULL OR t.date_ended >= :ended)
         ');
 
-        $stmt->execute([':session_id' => $sessionId]);
+        $stmt->execute([':started' => $date, ':ended' => $date]);
         $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        $this->legislatorCache[$sessionId] = $results;
+        $this->legislatorCache[$date] = $results;
 
         return $results;
     }

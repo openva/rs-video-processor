@@ -84,15 +84,19 @@ class PipelineContractTest extends TestCase
 
         $this->pdo->exec('CREATE TABLE sessions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            year INTEGER,
+            suffix INTEGER,
             date_started TEXT,
             date_ended TEXT
         )');
 
+        // As in production: numbers are lower case ("hb1234").
         $this->pdo->exec('CREATE TABLE bills (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             session_id INTEGER,
             number TEXT,
-            chamber TEXT
+            chamber TEXT,
+            date_introduced TEXT
         )');
     }
 
@@ -140,7 +144,7 @@ class PipelineContractTest extends TestCase
     {
         // Set up session and bills
         $this->pdo->exec("INSERT INTO sessions (id, date_started, date_ended) VALUES (1, '2025-01-08', '2025-03-08')");
-        $this->pdo->exec("INSERT INTO bills (id, session_id, number, chamber) VALUES (42, 1, 'HB1234', 'house')");
+        $this->pdo->exec("INSERT INTO bills (id, session_id, number, chamber) VALUES (42, 1, 'hb1234', 'house')");
 
         // Create a file
         $this->pdo->exec("INSERT INTO files (id, chamber, date, capture_directory, video_index_cache) VALUES (1, 'house', '2025-01-10', 'house/floor/20250110', '{}')");
@@ -177,8 +181,8 @@ class PipelineContractTest extends TestCase
     public function testMultipleBillsProduceSeparateClipGroups(): void
     {
         $this->pdo->exec("INSERT INTO sessions (id, date_started, date_ended) VALUES (1, '2025-01-08', '2025-03-08')");
-        $this->pdo->exec("INSERT INTO bills (id, session_id, number, chamber) VALUES (42, 1, 'HB1234', 'house')");
-        $this->pdo->exec("INSERT INTO bills (id, session_id, number, chamber) VALUES (43, 1, 'HB5678', 'house')");
+        $this->pdo->exec("INSERT INTO bills (id, session_id, number, chamber) VALUES (42, 1, 'hb1234', 'house')");
+        $this->pdo->exec("INSERT INTO bills (id, session_id, number, chamber) VALUES (43, 1, 'hb5678', 'house')");
 
         $this->pdo->exec("INSERT INTO files (id, chamber, date, capture_directory) VALUES (1, 'house', '2025-01-10', 'house/floor/20250110')");
 

@@ -123,6 +123,7 @@ run_pipeline_pass() {
   run_step "Step 10: Detecting speakers" php bin/detect_speakers.php --limit=5
 
   run_step "Step 11: Resolving raw text" php bin/resolve_raw_text.php
+  run_step "Step 11b: Auditing recent links" php bin/audit_data.php --recent-days=30 --alert
 
   run_step "Step 12: Archiving videos" php bin/upload_archive.php --limit=10
 

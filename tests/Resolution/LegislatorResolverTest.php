@@ -5,41 +5,107 @@ namespace RichmondSunlight\VideoProcessor\Tests\Resolution;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use RichmondSunlight\VideoProcessor\Resolution\LegislatorResolver;
+use RichmondSunlight\VideoProcessor\Tests\Support\LegislatureFixture as L;
+use RichmondSunlight\VideoProcessor\Tests\Support\TestDatabaseFactory;
 
 class LegislatorResolverTest extends TestCase
 {
     private PDO $pdo;
+    private LegislatorResolver $resolver;
 
     protected function setUp(): void
     {
-        $this->pdo = new PDO('sqlite::memory:');
-        $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-        $this->pdo->exec('CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT, name_formal TEXT)');
-        $this->pdo->exec('CREATE TABLE terms (person_id INTEGER, chamber TEXT, party TEXT, district_id INTEGER,
-            date_started TEXT, date_ended TEXT)');
-        $this->pdo->exec('CREATE TABLE sessions (id INTEGER PRIMARY KEY, date_started TEXT, date_ended TEXT)');
-
-        $this->pdo->exec("INSERT INTO sessions VALUES (30, '2024-01-10', '2024-03-09')");
-        $this->pdo->exec("INSERT INTO sessions VALUES (33, '2026-04-23', NULL)");
-
-        // Glenn Davis's term ended on the day the 2024 session began, when Will Davis's began.
-        $this->pdo->exec("INSERT INTO people VALUES (384, 'Davis, Glenn', 'Glenn R. Davis')");
-        $this->pdo->exec("INSERT INTO terms VALUES (384, 'house', 'R', 84, '2014-01-08', '2024-01-10')");
-        $this->pdo->exec("INSERT INTO people VALUES (500, 'Davis, Will', 'Will P. Davis')");
-        $this->pdo->exec("INSERT INTO terms VALUES (500, 'house', 'R', 84, '2024-01-10', NULL)");
+        $this->pdo = TestDatabaseFactory::create();
+        L::install($this->pdo);
+        $this->resolver = new LegislatorResolver($this->pdo);
     }
 
-    public function testLeavesOutSomeoneWhoseTermEndedAsTheSessionBegan(): void
+    public function testMatchesWhoeverWasInOfficeOnTheVideosDate(): void
     {
-        $result = (new LegislatorResolver($this->pdo))->resolve('Delegate Davis', ['session_id' => 30]);
-
-        $this->assertSame(500, (int) $result['id']);
+        $this->assertSame(L::GLENN_DAVIS, $this->id('Delegate Davis', '2020-02-01'));
+        $this->assertSame(L::WILL_DAVIS, $this->id('Delegate Davis', '2025-12-05'));
     }
 
-    public function testIncludesLegislatorsInASessionStillUnderway(): void
+    public function testLeavesOutSomeoneWhoseTermHadEnded(): void
     {
-        $result = (new LegislatorResolver($this->pdo))->resolve('Delegate Davis', ['session_id' => 33]);
+        // Glenn Davis's term ended on 2024-01-10, the day the 2024 session began and Will Davis's
+        // term did. Matched by session, he was a candidate all session.
+        $this->assertSame(L::WILL_DAVIS, $this->id('Delegate Davis', '2024-01-20'));
+    }
 
-        $this->assertSame(500, (int) $result['id']);
+    public function testMatchesNoOneWhenTwoMatchEquallyWell(): void
+    {
+        // Both Davises held office on 2024-01-10, the day one term ended and the other began.
+        $this->assertNull($this->id('Delegate Davis', '2024-01-10'));
+    }
+
+    public function testMatchesInAVideoBetweenSessions(): void
+    {
+        // A reconvened session's date is in no session; matched by session, it got no one.
+        $this->assertSame(L::RICHARD_STUART, $this->id('Senator Stuart', '2026-04-22'));
+    }
+
+    public function testMatchesNothingWithoutTheVideosDate(): void
+    {
+        $this->assertNull($this->resolver->resolve('Delegate Davis', []));
+    }
+
+    /**
+     * @dataProvider notNames
+     */
+    public function testNeverMatchesTextThatIsNotAName(string $raw): void
+    {
+        // Each of these was linked to legislators, "Public Testimony" to 17 of them.
+        $this->surround(L::SCOTT_SUROVELL, 'legislator');
+        $this->assertNull($this->id($raw, '2025-12-05', 1));
+    }
+
+    public static function notNames(): array
+    {
+        return [
+            ['Public Testimony'],
+            ['HAC Analyst'],
+            ['Staff Attorney'],
+            ['G. Paul Nardo Clerk of the House of Delegates'],
+            ['KIMBERLY POPE ADAMS CHAIR'],
+            ['Judicial Candidate'],
+        ];
+    }
+
+    public function testStillMatchesAChairByName(): void
+    {
+        $this->assertSame(L::SCOTT_SUROVELL, $this->id('Chair Surovell', '2025-12-05'));
+    }
+
+    public function testTemporalConsensusIgnoresBills(): void
+    {
+        // A bill's linked_id is a bills.id; one that happens to equal a person's id is no vote.
+        $this->surround(L::SCOTT_SUROVELL, 'bill');
+        $this->assertNull($this->id('Senator Xyzzy', '2025-12-05', 1));
+    }
+
+    public function testTemporalConsensusMatchesALikelyName(): void
+    {
+        $this->surround(L::SCOTT_SUROVELL, 'legislator');
+        $this->assertSame(L::SCOTT_SUROVELL, $this->id('Senator Xyzzy', '2025-12-05', 1));
+    }
+
+    private function id(string $raw, string $date, ?int $fileId = null): ?int
+    {
+        $context = ['date' => $date];
+        if ($fileId !== null) {
+            $context += ['file_id' => $fileId, 'screenshot' => '00000100'];
+        }
+        $result = $this->resolver->resolve($raw, $context);
+        return $result === null ? null : (int) $result['id'];
+    }
+
+    private function surround(int $linkedId, string $type): void
+    {
+        foreach ([97, 98, 99, 101, 102] as $shot) {
+            $this->pdo->prepare("INSERT INTO video_index (file_id, time, screenshot, raw_text, type, linked_id, ignored, date_created)
+                VALUES (1, '00:01:00', ?, 'chyron', ?, ?, 'n', '2026-01-01')")
+                ->execute([sprintf('%08d', $shot), $type, $linkedId]);
+        }
     }
 }

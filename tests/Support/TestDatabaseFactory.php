@@ -83,6 +83,8 @@ class TestDatabaseFactory
             person_id INTEGER,
             session_id INTEGER,
             chamber TEXT,
+            party TEXT,
+            district_id INTEGER,
             date_started TEXT,
             date_ended TEXT
         )');

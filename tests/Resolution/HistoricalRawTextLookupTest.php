@@ -5,6 +5,7 @@ namespace RichmondSunlight\VideoProcessor\Tests\Resolution;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use RichmondSunlight\VideoProcessor\Resolution\HistoricalRawTextLookup;
+use RichmondSunlight\VideoProcessor\Tests\Support\LegislatureFixture as L;
 use RichmondSunlight\VideoProcessor\Tests\Support\TestDatabaseFactory;
 
 class HistoricalRawTextLookupTest extends TestCase
@@ -15,28 +16,7 @@ class HistoricalRawTextLookupTest extends TestCase
     protected function setUp(): void
     {
         $this->pdo = TestDatabaseFactory::create();
-
-        // Additional tables needed for session validation
-        $this->pdo->exec('CREATE TABLE sessions (
-            id INTEGER PRIMARY KEY,
-            date_started TEXT,
-            date_ended TEXT
-        )');
-        $this->pdo->exec('CREATE TABLE bills (
-            id INTEGER PRIMARY KEY,
-            session_id INTEGER,
-            number TEXT
-        )');
-
-        // Session 1: 2025 regular session
-        $this->pdo->exec("INSERT INTO sessions (id, date_started, date_ended) VALUES (1, '2025-01-08', '2025-03-15')");
-        // Person 99 exists and has a term in session 1
-        $this->pdo->exec("INSERT INTO people (id, name) VALUES (99, 'Reid')");
-        $this->pdo->exec("INSERT INTO terms (person_id, session_id, date_started, date_ended) VALUES (99, 1, '2020-01-01', '2025-03-15')");
-
-        // Bill 55 exists in session 1
-        $this->pdo->exec("INSERT INTO bills (id, session_id, number) VALUES (55, 1, 'HB1234')");
-
+        L::install($this->pdo);
         $this->lookup = new HistoricalRawTextLookup($this->pdo);
     }
 
@@ -44,107 +24,94 @@ class HistoricalRawTextLookupTest extends TestCase
 
     public function testReturnsNullWhenNoHistory(): void
     {
-        $result = $this->lookup->lookup('Delegate Reid', 'legislator', 1);
-        $this->assertNull($result);
+        $this->assertNull($this->lookup->lookup('Senator Surovell', 'legislator', '2025-12-05'));
     }
 
     public function testReturnsNullWhenBelowMinimumOccurrences(): void
     {
-        // 2 prior matches — below the minimum of 3
-        $this->insertHistoricalMatch('Delegate Reid', 'legislator', 99, 2);
-        $result = $this->lookup->lookup('Delegate Reid', 'legislator', 1);
-        $this->assertNull($result);
+        $this->insertHistoricalMatch('Senator Surovell', 'legislator', L::SCOTT_SUROVELL, 2);
+        $this->assertNull($this->lookup->lookup('Senator Surovell', 'legislator', '2025-12-05'));
     }
 
     public function testReturnsNullWhenHistoryIsAmbiguous(): void
     {
-        // 3 matches for person 99, 3 for person 100 — too ambiguous
-        $this->pdo->exec("INSERT INTO people (id, name) VALUES (100, 'Reid Jr.')");
-        $this->insertHistoricalMatch('Delegate Reid', 'legislator', 99, 3);
-        $this->insertHistoricalMatch('Delegate Reid', 'legislator', 100, 3);
-        $result = $this->lookup->lookup('Delegate Reid', 'legislator', 1);
-        $this->assertNull($result);
+        $this->insertHistoricalMatch('Senator S', 'legislator', L::SCOTT_SUROVELL, 3);
+        $this->insertHistoricalMatch('Senator S', 'legislator', L::RICHARD_STUART, 3);
+        $this->assertNull($this->lookup->lookup('Senator S', 'legislator', '2025-12-05'));
     }
 
     public function testReturnsClearLegislatorConsensus(): void
     {
-        // 4 matches, all person 99 — clear consensus, passes session validation
-        $this->insertHistoricalMatch('Delegate Reid', 'legislator', 99, 4);
-        $result = $this->lookup->lookup('Delegate Reid', 'legislator', 1);
-        $this->assertNotNull($result);
-        $this->assertSame(99, $result['id']);
-        $this->assertSame('Reid', $result['name']);
+        $this->insertHistoricalMatch('Senator Surovell', 'legislator', L::SCOTT_SUROVELL, 4);
+        $result = $this->lookup->lookup('Senator Surovell', 'legislator', '2025-12-05');
+        $this->assertSame(L::SCOTT_SUROVELL, $result['id']);
         $this->assertSame(65.0, $result['confidence']);
     }
 
     public function testMajorityAbove80PercentPasses(): void
     {
-        // 5 matches for 99, 1 for 100 → 83% majority — passes
-        $this->pdo->exec("INSERT INTO people (id, name) VALUES (100, 'Reid Jr.')");
-        $this->insertHistoricalMatch('Delegate Reid', 'legislator', 99, 5);
-        $this->insertHistoricalMatch('Delegate Reid', 'legislator', 100, 1);
-        $result = $this->lookup->lookup('Delegate Reid', 'legislator', 1);
-        $this->assertNotNull($result);
-        $this->assertSame(99, $result['id']);
+        $this->insertHistoricalMatch('Senator S', 'legislator', L::SCOTT_SUROVELL, 9);
+        $this->insertHistoricalMatch('Senator S', 'legislator', L::RICHARD_STUART, 1);
+        $this->assertSame(L::SCOTT_SUROVELL, $this->lookup->lookup('Senator S', 'legislator', '2025-12-05')['id']);
     }
 
     public function testMajorityAt80PercentPasses(): void
     {
-        // 4 matches for 99, 1 for 100 → 80% majority — passes (boundary)
-        $this->pdo->exec("INSERT INTO people (id, name) VALUES (100, 'Reid Jr.')");
-        $this->insertHistoricalMatch('Delegate Reid', 'legislator', 99, 4);
-        $this->insertHistoricalMatch('Delegate Reid', 'legislator', 100, 1);
-        $result = $this->lookup->lookup('Delegate Reid', 'legislator', 1);
-        $this->assertNotNull($result);
-        $this->assertSame(99, $result['id']);
+        $this->insertHistoricalMatch('Senator S', 'legislator', L::SCOTT_SUROVELL, 4);
+        $this->insertHistoricalMatch('Senator S', 'legislator', L::RICHARD_STUART, 1);
+        $this->assertSame(L::SCOTT_SUROVELL, $this->lookup->lookup('Senator S', 'legislator', '2025-12-05')['id']);
     }
 
-    // --- session validation ---
+    // --- only what's possible on the video's date ---
 
-    public function testReturnsNullWhenLegislatorNotInSession(): void
+    public function testReturnsNullWhenTheLegislatorWasOutOfOffice(): void
     {
-        // Person 98 has no term in session 1
-        $this->pdo->exec("INSERT INTO people (id, name) VALUES (98, 'Old Delegate')");
-        $this->insertHistoricalMatch('Old Delegate', 'legislator', 98, 5);
-        $result = $this->lookup->lookup('Old Delegate', 'legislator', 1);
-        $this->assertNull($result);
+        $this->insertHistoricalMatch('Delegate Davis', 'legislator', L::GLENN_DAVIS, 5);
+        $this->assertNull($this->lookup->lookup('Delegate Davis', 'legislator', '2025-12-05'));
     }
 
-    public function testReturnsNullWhenTermEndedAsTheSessionBegan(): void
+    public function testCountsOnlyLegislatorsInOffice(): void
     {
-        // A term that ended on the day session 1 began, as Glenn Davis's did in 2024.
-        $this->pdo->exec("INSERT INTO people (id, name) VALUES (384, 'Davis, Glenn')");
-        $this->pdo->exec("INSERT INTO terms (person_id, date_started, date_ended) VALUES (384, '2014-01-08', '2025-01-08')");
-        $this->insertHistoricalMatch('Delegate Davis', 'legislator', 384, 5);
-        $result = $this->lookup->lookup('Delegate Davis', 'legislator', 1);
-        $this->assertNull($result);
+        // Years of "Delegate Davis" meaning Glenn Davis don't outvote the Davis now in office.
+        $this->insertHistoricalMatch('Delegate Davis', 'legislator', L::GLENN_DAVIS, 20);
+        $this->insertHistoricalMatch('Delegate Davis', 'legislator', L::WILL_DAVIS, 3);
+        $this->assertSame(L::WILL_DAVIS, $this->lookup->lookup('Delegate Davis', 'legislator', '2025-12-05')['id']);
+    }
+
+    public function testNeverMatchesTextThatIsNotAName(): void
+    {
+        // "HAC Analyst" was linked to Del. McQuinn 450 times; that history must not relink it.
+        $this->insertHistoricalMatch('HAC Analyst', 'legislator', L::SCOTT_SUROVELL, 450);
+        $this->assertNull($this->lookup->lookup('HAC Analyst', 'legislator', '2025-12-05'));
     }
 
     public function testReturnsClearBillConsensus(): void
     {
-        // 3 matches all pointing to bill 55 in session 1
-        $this->insertHistoricalMatch('HB 1234', 'bill', 55, 3);
-        $result = $this->lookup->lookup('HB 1234', 'bill', 1);
-        $this->assertNotNull($result);
-        $this->assertSame(55, $result['id']);
-        $this->assertSame('HB1234', $result['number']);
+        $this->insertHistoricalMatch('H8 277', 'bill', L::HB277_2026, 3);
+        $result = $this->lookup->lookup('H8 277', 'bill', '2026-02-02');
+        $this->assertSame(L::HB277_2026, $result['id']);
+        $this->assertSame('hb277', $result['number']);
         $this->assertSame(65.0, $result['confidence']);
     }
 
-    public function testReturnsNullWhenBillNotInCurrentSession(): void
+    public function testReturnsNullWhenTheBillIsOutOfPlay(): void
     {
-        // Bill 55 exists in session 1, but we're resolving against session 2
-        $this->pdo->exec("INSERT INTO sessions (id, date_started, date_ended) VALUES (2, '2026-01-07', '2099-12-31')");
-        $this->insertHistoricalMatch('HB 1234', 'bill', 55, 3);
-        $result = $this->lookup->lookup('HB 1234', 'bill', 2);
-        $this->assertNull($result);
+        // The reconvened sessions' bills were matched to 2019's.
+        $this->insertHistoricalMatch('HB277', 'bill', L::HB277_2019, 7);
+        $this->assertNull($this->lookup->lookup('HB277', 'bill', '2026-04-22'));
     }
 
-    public function testReturnsNullWhenSessionIdIsNull(): void
+    public function testCountsOnlyBillsInPlay(): void
     {
-        $this->insertHistoricalMatch('Delegate Reid', 'legislator', 99, 5);
-        $result = $this->lookup->lookup('Delegate Reid', 'legislator', null);
-        $this->assertNull($result);
+        $this->insertHistoricalMatch('HB277', 'bill', L::HB277_2019, 7000);
+        $this->insertHistoricalMatch('HB277', 'bill', L::HB277_2026, 3);
+        $this->assertSame(L::HB277_2026, $this->lookup->lookup('HB277', 'bill', '2026-04-22')['id']);
+    }
+
+    public function testReturnsNullWithoutTheVideosDate(): void
+    {
+        $this->insertHistoricalMatch('Senator Surovell', 'legislator', L::SCOTT_SUROVELL, 5);
+        $this->assertNull($this->lookup->lookup('Senator Surovell', 'legislator', null));
     }
 
     // --- helper ---
