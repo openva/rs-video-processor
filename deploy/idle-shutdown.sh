@@ -28,19 +28,12 @@ for unit in video-pipeline.service update-from-s3.service; do
   esac
 done
 
-# A script someone started by hand, perhaps in tmux, where a detached session
-# does not count as a login.
-if pgrep -f 'php .*bin/' >/dev/null; then
-  echo "A bin/ script is still running; not idle."
-  pgrep -af 'php .*bin/' || true
-  exit 0
-fi
-
 # A shutdown is already on its way.
 if [[ -f /run/systemd/shutdown/scheduled ]]; then
   exit 0
 fi
 
-# Idle. auto-shutdown.sh makes the login check and shuts down. QUIET stops it
+# Idle. auto-shutdown.sh checks for logins and for bin/ scripts started by
+# hand, and shuts down. QUIET stops it
 # writing to the terminals of anyone logged in every 15 minutes.
 QUIET=1 exec "$APP_DIR/deploy/auto-shutdown.sh"

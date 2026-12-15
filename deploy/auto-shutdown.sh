@@ -3,8 +3,8 @@ set -euo pipefail
 
 # Auto-shutdown script for the video processor EC2 instance.
 # Shuts down the instance when:
-#   1. No SSH sessions are active
-#   2. The pipeline has completed (no work remaining)
+#   1. No bin/ script is running (one started by hand, perhaps in tmux)
+#   2. No SSH sessions are active
 #
 # This script runs after the pipeline completes (ExecStopPost of
 # video-pipeline.service) and every 15 minutes while idle (idle-shutdown.sh).
@@ -57,9 +57,26 @@ check_pending_work() {
   "$SCRIPT_DIR/check-pending-work.sh"
 }
 
+# A script someone started by hand, perhaps in tmux, where a detached session
+# does not count as a login. Until December 2026 only idle-shutdown.sh checked
+# this, so a pipeline run ending after its starter logged out shut the
+# instance down under a repair still running.
+check_bin_scripts() {
+  if pgrep -f 'php .*bin/' >/dev/null; then
+    echo "A bin/ script is still running; will not shut down."
+    pgrep -af 'php .*bin/' || true
+    return 0
+  fi
+  return 1
+}
+
 echo "=== Auto-shutdown check at $(date) ==="
 
-# Check SSH sessions first
+if check_bin_scripts; then
+  exit 0
+fi
+
+# Check SSH sessions
 echo "Checking for active users..."
 who
 echo "---"
@@ -109,6 +126,10 @@ SSH_SESSIONS=$(check_ssh_sessions)
 if [[ "$SSH_SESSIONS" -gt 0 ]]; then
   echo "SSH session connected during grace period; aborting shutdown."
   echo "Video processor has finished, but not shutting down because you're logged in. It will shut down within 15 minutes of everyone logging out, or now with: sudo shutdown -h now" | wall
+  exit 0
+fi
+
+if check_bin_scripts; then
   exit 0
 fi
 
