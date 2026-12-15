@@ -209,6 +209,30 @@ class BillNumberMatcherTest extends TestCase
         $this->assertSame(['house', 'bill', '131'], [$result['chamber'], $result['type'], $result['number']]);
     }
 
+    /**
+     * @dataProvider prefixBeforeLookalikeDigits
+     */
+    public function testCorrectsThePrefixNotDigitsThatLookLikeOne(string $raw, string $chamber, string $number): void
+    {
+        // "S8 1311" (production, file 432) was read as HB 11: the "H3 → HB" correction, tried
+        // first, rewrote the "131" inside the number. The prefix comes before the number.
+        $result = $this->matcher->parseBillNumber($raw);
+        $this->assertSame([$chamber, 'bill', $number], [$result['chamber'] ?? null, $result['type'] ?? null, $result['number'] ?? null]);
+    }
+
+    public static function prefixBeforeLookalikeDigits(): array
+    {
+        return [
+            'S8 1311' => ['S8 1311', 'senate', '1311'],
+            'S8 1811' => ['S8 1811', 'senate', '1811'],
+            'SE 1311' => ['SE 1311', 'senate', '1311'],
+            '58 1312' => ['58 1312', 'senate', '1312'],
+            'H8 1311' => ['H8 1311', 'house', '1311'],
+            // A prefix with a letter beats digits that look like one, even when they come first.
+            'junk before H8' => ["1.131:\u{2014}\nH8 1600", 'house', '1600'],
+        ];
+    }
+
     public function testCorrectsPrefixOcrError_H8_to_HB(): void
     {
         // Real-world OCR error: "H8 2067" should match as "HB 2067"

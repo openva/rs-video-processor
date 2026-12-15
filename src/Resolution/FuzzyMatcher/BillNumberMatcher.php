@@ -56,9 +56,20 @@ class BillNumberMatcher
         if (preg_match('/\b(HB|SB|HJR?|SJR?|HR|SR)\b/i', $rawText)) {
             return null;
         }
+        // In list order, "H3 → HB" took the "131" inside "S8 1311" and made it HB 11. So a
+        // correction that matched a letter ("S8", "HE") is tried before one that matched only
+        // digits ("131", "58"), and then the one matching earliest, since the prefix comes first.
+        $candidates = [];
         foreach (self::PREFIX_CORRECTIONS as $pattern => $replacement) {
-            $corrected = preg_replace($pattern, $replacement, $rawText, 1, $count);
-            if ($count > 0 && ($parsed = $this->parseAsRead($corrected)) !== null) {
+            if (preg_match($pattern, $rawText, $m, PREG_OFFSET_CAPTURE)) {
+                $digitsOnly = preg_match('/[a-z]/i', $m[0][0]) ? 0 : 1;
+                $candidates[] = [[$digitsOnly, $m[0][1]], $pattern, $replacement];
+            }
+        }
+        usort($candidates, fn ($a, $b) => $a[0] <=> $b[0]); // stable: list order breaks ties
+        foreach ($candidates as [, $pattern, $replacement]) {
+            $corrected = preg_replace($pattern, $replacement, $rawText, 1);
+            if (($parsed = $this->parseAsRead($corrected)) !== null) {
                 return $parsed;
             }
         }

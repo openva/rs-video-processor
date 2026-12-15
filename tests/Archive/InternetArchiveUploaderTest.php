@@ -515,5 +515,4 @@ class TestLogger extends \Log
         $this->entries[] = ['level' => $level, 'message' => $message];
         return true;
     }
-
 }
