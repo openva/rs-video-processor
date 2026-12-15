@@ -124,4 +124,44 @@ class MetadataIndexerTest extends TestCase
         $this->assertSame('00:10:30', $rows[2]['time']);
         $this->assertSame('00000631', $rows[2]['screenshot']); // 630 + 1
     }
+
+    public function testMarkersNeedNoDatabase(): void
+    {
+        // bin/reindex_speaker_times.php compares these with the stored rows. It once had the
+        // indexer write them into an in-memory SQLite table, and the instance has no SQLite
+        // driver: "could not find driver".
+        $metadata = [
+            'media_start' => '2025-01-31T13:00:00',
+            'speakers' => [
+                ['name' => 'Before the recording', 'start_time' => '2025-01-31T12:55:00'],
+                ['name' => 'Speaker 1', 'start_time' => '2025-01-31T13:05:00'],
+                ['name' => '', 'start_time' => '2025-01-31T13:06:00'],
+                ['name' => 'Speaker 2', 'start_time' => '00:10:30'],
+            ],
+        ];
+
+        $this->assertSame([
+            ['raw_text' => 'Speaker 1', 'time' => '00:05:00', 'screenshot' => '00000301'],
+            ['raw_text' => 'Speaker 2', 'time' => '00:10:30', 'screenshot' => '00000631'],
+        ], MetadataIndexer::markers($metadata));
+    }
+
+    public function testIndexWritesTheMarkers(): void
+    {
+        $pdo = new PDO('sqlite::memory:');
+        $pdo->exec('CREATE TABLE video_index (id INTEGER PRIMARY KEY, file_id INTEGER, time TEXT, screenshot TEXT,
+            raw_text TEXT, type TEXT, linked_id INTEGER, ignored TEXT, date_created TEXT)');
+        $metadata = [
+            'media_start' => '2025-01-31T13:00:00',
+            'speakers' => [
+                ['name' => 'Speaker 1', 'start_time' => '2025-01-31T13:05:00'],
+                ['name' => 'Speaker 2', 'start_time' => '2025-01-31T13:07:10'],
+            ],
+        ];
+
+        (new MetadataIndexer($pdo))->index(42, $metadata);
+
+        $rows = $pdo->query('SELECT raw_text, time, screenshot FROM video_index ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+        $this->assertSame(MetadataIndexer::markers($metadata), $rows);
+    }
 }

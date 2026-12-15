@@ -50,12 +50,13 @@ foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
         continue;
     }
 
-    // Index into a scratch table to see what the indexer would write now.
-    $scratch = new PDO('sqlite::memory:');
-    $scratch->exec('CREATE TABLE video_index (id INTEGER PRIMARY KEY, file_id INTEGER, time TEXT, screenshot TEXT,
-        raw_text TEXT, type TEXT, linked_id INTEGER, ignored TEXT, date_created TEXT)');
-    (new MetadataIndexer($scratch))->index((int) $row['id'], $metadata);
-    $wanted = $scratch->query('SELECT raw_text, time FROM video_index ORDER BY time, raw_text')->fetchAll(PDO::FETCH_ASSOC);
+    // What the indexer would write now, in the order the stored rows are read. (This once
+    // indexed into an in-memory SQLite table, but the instance has no SQLite driver.)
+    $wanted = array_map(
+        static fn(array $marker): array => ['raw_text' => $marker['raw_text'], 'time' => $marker['time']],
+        MetadataIndexer::markers($metadata)
+    );
+    usort($wanted, static fn(array $a, array $b): int => strcmp($a['time'], $b['time']) ?: strcmp($a['raw_text'], $b['raw_text']));
 
     $stored->execute([':id' => (int) $row['id']]);
     $current = $stored->fetchAll(PDO::FETCH_ASSOC);
