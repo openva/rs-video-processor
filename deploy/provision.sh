@@ -116,6 +116,8 @@ python3 -m pip install --upgrade -r requirements.txt --break-system-packages
 # Ensure user-level scripts (e.g., yt-dlp) are on PATH and available system-wide.
 LOCAL_BIN="$HOME/.local/bin"
 if [[ -d "$LOCAL_BIN" ]] && ! grep -qs "$LOCAL_BIN" "$HOME/.profile"; then
+  # Single quotes on purpose: .profile must expand these at each login.
+  # shellcheck disable=SC2016
   echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.profile"
 fi
 if [[ -x "$LOCAL_BIN/yt-dlp" ]]; then

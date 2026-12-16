@@ -37,6 +37,8 @@ sudo systemctl start idle-shutdown.timer
 IA_CONFIG="$HOME/.config/internetarchive/ia.ini"
 if [[ ! -f "$IA_CONFIG" ]]; then
   mkdir -p "$(dirname "$IA_CONFIG")"
+  # Single quotes on purpose: $argv is PHP's, not the shell's.
+  # shellcheck disable=SC2016
   if php -r '
     require "includes/settings.inc.php";
     if (!defined("IA_ACCESS_KEY") || IA_ACCESS_KEY === "" || !defined("IA_SECRET_KEY") || IA_SECRET_KEY === "") {
