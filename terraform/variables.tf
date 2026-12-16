@@ -3,8 +3,8 @@ variable "region" {
   default = "us-east-1"
 }
 
-# The network the hand-built instance (i-05a12457e82c9aed5) uses. Read, not
-# managed: they are shared with RS Web and RS Machine.
+# The network the processor's instances are launched into. Read, not managed:
+# they are shared with RS Web and RS Machine.
 variable "subnet_id" {
   description = "us-east-1e, which gives instances a public address."
   type        = string

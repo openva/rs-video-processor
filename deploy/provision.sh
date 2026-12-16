@@ -4,10 +4,11 @@
 #
 # Packer runs this once per disk image (image/video-processor.pkr.hcl), with
 # --strict, so that any failure fails the build. Instances started from those
-# images skip it. The hand-built instance runs it on every deploy, through
-# deploy.sh, best-effort: there a transient apt or network failure must not
-# stop the services being installed, and on an already-provisioned machine
-# nearly everything here does nothing.
+# images skip it. A machine not started from an image (one set up by hand, say
+# for development) runs it on every deploy, through deploy.sh, best-effort:
+# there a transient apt or network failure must not stop the services being
+# installed, and on an already-provisioned machine nearly everything here does
+# nothing.
 
 if [[ "${1:-}" == "--strict" ]]; then
   set -euo pipefail

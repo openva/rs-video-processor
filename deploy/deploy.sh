@@ -8,7 +8,7 @@ set -euo pipefail
 #
 # Installing software is deploy/provision.sh. Images built by Packer
 # (image/video-processor.pkr.hcl) have it done already and are marked with
-# /etc/rs-video-processor-image; the hand-built instance runs it here.
+# /etc/rs-video-processor-image; a machine without that mark runs it here.
 
 APP_DIR="${APP_DIR:-/home/ubuntu/video-processor}"
 GUARD_FILE="${GUARD_FILE:-/home/ubuntu/video-processor.txt}"
