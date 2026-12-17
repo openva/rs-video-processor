@@ -21,11 +21,11 @@ class RawTextResolverHistoricalFallbackTest extends TestCase
         L::install($this->pdo);
         $this->pdo->exec("INSERT INTO files (id, chamber, date, video_index_cache, date_created, date_modified)
                     VALUES (1, 'senate', '2025-12-05', NULL, '2025-12-05', '2025-12-05')");
-        $this->unresolved(1, 'Senator Xyzzy', 'legislator');
+        $this->unresolved(1, 'Senator Sur0vell', 'legislator');
         // Past matches of the same text.
         for ($i = 0; $i < 4; $i++) {
             $this->pdo->exec("INSERT INTO video_index (file_id, time, screenshot, raw_text, type, linked_id, ignored, date_created)
-                        VALUES (2, '00:01:00', '00060', 'Senator Xyzzy', 'legislator', " . L::SCOTT_SUROVELL . ", 'n', '2025-01-10')");
+                        VALUES (2, '00:01:00', '00060', 'Senator Sur0vell', 'legislator', " . L::SCOTT_SUROVELL . ", 'n', '2025-01-10')");
         }
     }
 
@@ -45,7 +45,7 @@ class RawTextResolverHistoricalFallbackTest extends TestCase
 
         $this->assertSame(1, $stats['resolved']);
         $this->assertSame(0, $stats['unresolved']);
-        $this->assertSame(L::SCOTT_SUROVELL, $this->linkedId(1, 'Senator Xyzzy'));
+        $this->assertSame(L::SCOTT_SUROVELL, $this->linkedId(1, 'Senator Sur0vell'));
     }
 
     public function testHistoricalFallbackNotUsedWhenPrimarySucceeds(): void
@@ -65,14 +65,14 @@ class RawTextResolverHistoricalFallbackTest extends TestCase
         );
         $resolver->resolveFile(1);
 
-        $this->assertSame(77, $this->linkedId(1, 'Senator Xyzzy'));
+        $this->assertSame(77, $this->linkedId(1, 'Senator Sur0vell'));
     }
 
     public function testResolvesTheVideosOwnDate(): void
     {
         $legislatorResolver = $this->createMock(LegislatorResolver::class);
         $legislatorResolver->expects($this->once())->method('resolve')
-            ->with('Senator Xyzzy', $this->callback(fn($context) => $context['date'] === '2025-12-05'))
+            ->with('Senator Sur0vell', $this->callback(fn($context) => $context['date'] === '2025-12-05'))
             ->willReturn(null);
 
         (new RawTextResolver($this->pdo, $legislatorResolver))->resolveFile(1);

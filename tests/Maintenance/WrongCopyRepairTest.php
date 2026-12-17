@@ -104,4 +104,30 @@ class WrongCopyRepairTest extends TestCase
         $this->assertSame('requeue', $decision['action']);
         $this->assertStringContainsString('fetch_youtube_uploads.sh', $decision['reason']);
     }
+
+    // --- a video whose bills and speakers were read from another meeting (CopiedIndexFinder) ---
+
+    public function testRequeuesAVideoWhoseIndexIsAnotherMeetings(): void
+    {
+        $decision = (new WrongCopyRepair())->decideCopiedIndex($this->file(), "its bills and speakers are #14924's");
+
+        $this->assertSame('requeue', $decision['action']);
+        $this->assertStringContainsString("#14924's", $decision['reason']);
+        $this->assertStringContainsString('sliq.net', $decision['reason']);
+    }
+
+    public function testOnlyListsACopiedIndexWithNoSourceToDownloadAgain(): void
+    {
+        $decision = (new WrongCopyRepair())->decideCopiedIndex($this->file(['video_url' => null]), 'copied');
+
+        $this->assertSame('check', $decision['action']);
+        $this->assertStringContainsString('no source', $decision['reason']);
+    }
+
+    public function testOnlyListsACopiedIndexFromBeforeTheYearsDownloaded(): void
+    {
+        $file = $this->file(['event_type' => 'committee', 'source' => 'senate'], ['date' => '2020-01-09']);
+
+        $this->assertSame('check', (new WrongCopyRepair())->decideCopiedIndex($file, 'copied')['action']);
+    }
 }

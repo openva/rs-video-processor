@@ -32,7 +32,7 @@ class LegislatorDirectory
     /** @var list<array{id:int, names:list<string>, surname:list<string>, initials:list<string>, chamber:string, started:string, ended:?string}> */
     private array $terms = [];
 
-    /** @var array<string, ?int> */
+    /** @var array<string, list<int>> */
     private array $cache = [];
 
     private NameMatcher $nameMatcher;
@@ -79,21 +79,36 @@ class LegislatorDirectory
      */
     public function matchId(string $name, string $date, ?string $chamber = null): ?int
     {
+        $ids = $this->matchIds($name, $date, $chamber);
+        // Two people who match equally well, in the same chamber (or neither in
+        // it), can't be told apart; better no match than a guess.
+        return count($ids) === 1 ? $ids[0] : null;
+    }
+
+    /**
+     * Everyone who matches best: one person, none, or a tie matchId() won't
+     * guess between ("Delegate Cole" in 2026, when Josh and Nicole Cole sit).
+     *
+     * @return list<int> people.id, in ascending order
+     */
+    public function matchIds(string $name, string $date, ?string $chamber = null): array
+    {
         $key = $name . "\0" . $date . "\0" . $chamber;
         if (!array_key_exists($key, $this->cache)) {
-            $this->cache[$key] = $this->bestMatch($name, $date, $chamber);
+            $this->cache[$key] = $this->bestMatches($name, $date, $chamber);
         }
         return $this->cache[$key];
     }
 
-    private function bestMatch(string $name, string $date, ?string $chamber): ?int
+    /** @return list<int> */
+    private function bestMatches(string $name, string $date, ?string $chamber): array
     {
         if (NonNameText::matches($name)) {
-            return null;
+            return [];
         }
         $extracted = $this->nameMatcher->extractLegislatorName($this->clean($name));
         if ($extracted['cleaned'] === '') {
-            return null;
+            return [];
         }
         $words = $this->words($extracted['cleaned']);
         $chamber = $this->chamberOfTitle($extracted['prefix']) ?? ($chamber !== null ? strtolower($chamber) : null);
@@ -126,18 +141,18 @@ class LegislatorDirectory
             ];
         }
         if ($scores === []) {
-            return null;
+            return [];
         }
 
         $top = max(array_column($scores, 'score'));
         $best = array_keys(array_filter($scores, fn($s) => $s['score'] === $top));
         if (count($best) > 1) {
-            $best = array_values(array_filter($best, fn($id) => $scores[$id]['inChamber']));
+            $inChamber = array_values(array_filter($best, fn($id) => $scores[$id]['inChamber']));
+            // Neither in the chamber: still a tie between them all.
+            $best = $inChamber !== [] ? $inChamber : $best;
         }
-
-        // Two people who match equally well, in the same chamber (or neither in
-        // it), can't be told apart; better no match than a guess.
-        return count($best) === 1 ? $best[0] : null;
+        sort($best);
+        return array_values($best);
     }
 
     /**

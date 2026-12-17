@@ -12,6 +12,11 @@ use PDO;
  * and bills a video that day can show (SessionCalendar). Of those, there must be ≥3, and ≥80%
  * must agree. Counting every past match first let years of history outvote the present: "HB277"
  * meant 2019's HB 277 thousands of times, and "Delegate Davis" meant Glenn Davis for a decade.
+ *
+ * A past link to a legislator counts only if the text has a word resembling their surname (an
+ * OCR misreading will do: SurnameResemblance). Committee staff on the House microphone label ("Paules", "Hatcher")
+ * were once linked to legislators they don't resemble, and the history then linked every new
+ * one the same way: in December 2026, about 320 rows of 2026 alone.
  */
 class HistoricalRawTextLookup
 {
@@ -47,7 +52,7 @@ class HistoricalRawTextLookup
             $this->fetchHistoricalMatches($rawText, $type),
             fn($row) => $type === 'bill'
                 ? $this->calendar->isInPlay((int) $row['linked_id'], $date)
-                : $this->inOffice((int) $row['linked_id'], $date)
+                : $this->inOffice((int) $row['linked_id'], $date) && $this->namesThem($rawText, (int) $row['linked_id'])
         ));
         $linkedId = $this->pickConsensusId($rows);
 
@@ -98,6 +103,16 @@ class HistoricalRawTextLookup
         }
 
         return (int) $rows[0]['linked_id'];
+    }
+
+    /**
+     * Whether the text could name the person at all (SurnameResemblance).
+     */
+    private function namesThem(string $rawText, int $personId): bool
+    {
+        $stmt = $this->pdo->prepare('SELECT name FROM people WHERE id = :id');
+        $stmt->execute([':id' => $personId]);
+        return SurnameResemblance::names($rawText, (string) $stmt->fetchColumn());
     }
 
     private function inOffice(int $personId, string $date): bool

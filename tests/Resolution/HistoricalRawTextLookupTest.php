@@ -35,9 +35,9 @@ class HistoricalRawTextLookupTest extends TestCase
 
     public function testReturnsNullWhenHistoryIsAmbiguous(): void
     {
-        $this->insertHistoricalMatch('SENATOR SUROVEL', 'legislator', L::SCOTT_SUROVELL, 3);
-        $this->insertHistoricalMatch('SENATOR SUROVEL', 'legislator', L::RICHARD_STUART, 3);
-        $this->assertNull($this->lookup->lookup('SENATOR SUROVEL', 'legislator', '2025-12-05'));
+        $this->insertHistoricalMatch('SUROVELL STUART', 'legislator', L::SCOTT_SUROVELL, 3);
+        $this->insertHistoricalMatch('SUROVELL STUART', 'legislator', L::RICHARD_STUART, 3);
+        $this->assertNull($this->lookup->lookup('SUROVELL STUART', 'legislator', '2025-12-05'));
     }
 
     public function testReturnsClearLegislatorConsensus(): void
@@ -83,6 +83,39 @@ class HistoricalRawTextLookupTest extends TestCase
         // "HAC Analyst" was linked to Del. McQuinn 450 times; that history must not relink it.
         $this->insertHistoricalMatch('HAC Analyst', 'legislator', L::SCOTT_SUROVELL, 450);
         $this->assertNull($this->lookup->lookup('HAC Analyst', 'legislator', '2025-12-05'));
+    }
+
+    public function testNeverMatchesSomeoneTheTextDoesNotNameAtAll(): void
+    {
+        // Committee staff ("Paules", "Troy Hatcher") on the House microphone label were linked to
+        // Wren Williams and Vivian Watts, and the history then linked every new one the same way.
+        $this->insertHistoricalMatch('Paules', 'legislator', L::SCOTT_SUROVELL, 120);
+        $this->assertNull($this->lookup->lookup('Paules', 'legislator', '2025-12-05'));
+    }
+
+    public function testStillMatchesAnOcrMisreadingOfTheSurname(): void
+    {
+        $this->insertHistoricalMatch('Senator Sur0veII (D) Fairfax', 'legislator', L::SCOTT_SUROVELL, 5);
+        $this->assertSame(
+            L::SCOTT_SUROVELL,
+            $this->lookup->lookup('Senator Sur0veII (D) Fairfax', 'legislator', '2025-12-05')['id']
+        );
+    }
+
+    public function testReadsWordsRunTogetherAtAPeriodOrHyphen(): void
+    {
+        $this->insertHistoricalMatch('SCOTTA.SUROVELL', 'legislator', L::SCOTT_SUROVELL, 5);
+        $this->assertSame(L::SCOTT_SUROVELL, $this->lookup->lookup('SCOTTA.SUROVELL', 'legislator', '2025-12-05')['id']);
+        $this->insertHistoricalMatch('Richard-Stuart', 'legislator', L::RICHARD_STUART, 5);
+        $this->assertSame(L::RICHARD_STUART, $this->lookup->lookup('Richard-Stuart', 'legislator', '2025-12-05')['id']);
+    }
+
+    public function testOnlyThoseTheTextNamesCountTowardTheConsensus(): void
+    {
+        // Stray links to someone else entirely don't outvote the one the text names.
+        $this->insertHistoricalMatch('STUART ee', 'legislator', L::RICHARD_STUART, 3);
+        $this->insertHistoricalMatch('STUART ee', 'legislator', L::SCOTT_SUROVELL, 2);
+        $this->assertSame(L::RICHARD_STUART, $this->lookup->lookup('STUART ee', 'legislator', '2025-12-05')['id']);
     }
 
     /** A calendar heading's past links must not link it again. */

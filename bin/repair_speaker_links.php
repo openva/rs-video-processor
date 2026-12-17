@@ -6,6 +6,13 @@
  * SpeakerLinkRepairer). Each such row is matched again against the people then in
  * office, and linked to whoever matches, or to no one.
  *
+ * With --every-link, links to people in office are matched again too, and changed
+ * only where plainly wrong: in December 2026 that relinked about 1,000 rows
+ * ("WILLIAMS GRAVES" from Wren Williams to Angelia Williams Graves, "Senator
+ * McWaters" from Frank Wagner to Jeff McWaters) and unlinked about 1,800 (committee
+ * staff such as "Hatcher", "Delegate Cole" when two Coles sat, and OCR noise, some
+ * of it a garbled older plate that was linked right).
+ *
  * Without --apply, only reports. The website caches each legislator's clips for a day,
  * so corrected pages change within 24 hours.
  *
@@ -15,6 +22,7 @@
  *   php bin/repair_speaker_links.php --apply          # repair
  *   php bin/repair_speaker_links.php --apply --limit=20   # repair at most 20 videos
  *   php bin/repair_speaker_links.php --verbose        # list every row, not only the totals
+ *   php bin/repair_speaker_links.php --every-link     # dry run over links to people in office too
  */
 
 declare(strict_types=1);
@@ -26,12 +34,12 @@ $app = require __DIR__ . '/bootstrap.php';
 $pdo = $app->pdo;
 $log = $app->log;
 
-$options = getopt('', ['apply', 'limit:', 'file-id:', 'verbose']);
+$options = getopt('', ['apply', 'limit:', 'file-id:', 'verbose', 'every-link']);
 $apply = isset($options['apply']);
 $limit = isset($options['limit']) ? max(1, (int) $options['limit']) : PHP_INT_MAX;
 $verbose = isset($options['verbose']) || isset($options['file-id']);
 
-$repairer = new SpeakerLinkRepairer($pdo, new LegislatorDirectory($pdo));
+$repairer = new SpeakerLinkRepairer($pdo, new LegislatorDirectory($pdo), isset($options['every-link']));
 $names = $pdo->query('SELECT id, name FROM people')->fetchAll(PDO::FETCH_KEY_PAIR);
 $name = static fn(?int $id): string => $id === null ? 'no one' : ($names[$id] ?? '#' . $id);
 $totals = ['videos' => 0, 'relinked' => 0, 'unlinked' => 0];

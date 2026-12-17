@@ -139,4 +139,23 @@ class LegislatorDirectoryTest extends TestCase
         $this->assertNull($this->directory->matchId('a oe', '2025-02-01', 'house'));
         $this->assertNull($this->directory->matchId('ay ae', '2025-02-01', 'house'));
     }
+
+    /**
+     * matchIds() says why matchId() found no one: nobody, or more than one equally.
+     */
+    public function testListsEveryoneATieIsBetween(): void
+    {
+        $this->assertSame([self::WILL_DAVIS], $this->directory->matchIds('Delegate Davis', '2025-12-05', 'house'));
+        $this->assertSame([], $this->directory->matchIds('Someone Unknown', '2025-12-05', 'house'));
+
+        $pdo = new PDO('sqlite::memory:');
+        $pdo->exec('CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT, name_formal TEXT)');
+        $pdo->exec('CREATE TABLE terms (person_id INTEGER, chamber TEXT, date_started TEXT, date_ended TEXT)');
+        $pdo->exec("INSERT INTO people VALUES (449, 'Cole, Josh', 'Joshua G. Cole'), (554, 'Cole, Nicole', 'Nicole Tarlton Cole')");
+        $pdo->exec("INSERT INTO terms VALUES (449, 'house', '2020-01-08', NULL), (554, 'house', '2026-01-14', NULL)");
+        $coles = new LegislatorDirectory($pdo);
+
+        $this->assertSame([449, 554], $coles->matchIds('Delegate Cole', '2026-02-03', 'house'));
+        $this->assertNull($coles->matchId('Delegate Cole', '2026-02-03', 'house'));
+    }
 }
