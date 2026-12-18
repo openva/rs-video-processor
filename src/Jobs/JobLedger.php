@@ -23,6 +23,7 @@ class JobLedger
     public const STAGE_TRANSCRIPT = 'transcript';
     public const STAGE_BILLS = 'bills';
     public const STAGE_SPEAKERS = 'speakers';
+    public const STAGE_VOICE = 'voice';
     public const STAGE_ARCHIVE = 'archive';
     /**
      * Sending new captions to a video already on the Internet Archive. Unlike
@@ -37,6 +38,7 @@ class JobLedger
         self::STAGE_TRANSCRIPT,
         self::STAGE_BILLS,
         self::STAGE_SPEAKERS,
+        self::STAGE_VOICE,
         self::STAGE_ARCHIVE,
         self::STAGE_ARCHIVE_CAPTIONS,
     ];

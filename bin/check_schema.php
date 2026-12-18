@@ -54,6 +54,20 @@ try {
     exit(1);
 }
 
+// The voice stage stores voiceprints and the turns it hears.
+foreach (['voice_turns', 'voiceprints'] as $table) {
+    try {
+        $pdo->query("SELECT 1 FROM {$table} LIMIT 1");
+    } catch (Throwable $e) {
+        $log->put(
+            "The {$table} table is missing, so the video pipeline cannot run. It is defined in the"
+            . ' richmondsunlight.com repository (deploy/mysql/structure.sql) and must be added there first.',
+            7
+        );
+        exit(1);
+    }
+}
+
 // Register the source IDs of videos imported before video_sources existed.
 // Runs once: after it, the table is never empty again.
 if ((int) $pdo->query('SELECT COUNT(*) FROM video_sources')->fetchColumn() === 0) {

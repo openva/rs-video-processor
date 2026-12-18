@@ -80,7 +80,7 @@ class ArchiveMetadataUpdater
             throw new RuntimeException(sprintf(
                 'Updating Internet Archive item %s failed: %s',
                 $identifier,
-                trim(implode('; ', $output)) ?: 'no output'
+                InternetArchiveUploader::errorMessage($output)
             ));
         }
 

@@ -146,9 +146,8 @@ class InternetArchiveUploader
             @rmdir($dir);
         }
         if ($status !== 0) {
-            $message = trim(implode('; ', self::withoutProgressBars($output)));
-            $message = $message !== '' ? $message : 'No output from ia upload command.';
-            if (ArchiveCaptions::isRateLimited($message)) {
+            $message = self::errorMessage($output);
+            if (ArchiveCaptions::isRateLimited(implode("\n", $output))) {
                 throw new NotReadyYet('The Internet Archive is turning uploads away for now: ' . $message, self::BUSY_RECHECK_SECONDS, true);
             }
             $this->logger?->put('Internet Archive upload failed for file #' . $job->fileId . ': ' . $message, 5);
@@ -218,6 +217,25 @@ class InternetArchiveUploader
         }
 
         return $kept;
+    }
+
+    /**
+     * What to log of ia's output when it fails. When ia dies of an exception,
+     * Python prints the whole traceback (40 lines for a dropped connection in
+     * December 2026); the exception it ended with, its last line, is what
+     * went wrong.
+     *
+     * @param string[] $lines
+     */
+    public static function errorMessage(array $lines): string
+    {
+        $kept = self::withoutProgressBars($lines);
+        if (in_array('Traceback (most recent call last):', $kept, true)) {
+            $kept = [end($kept)];
+        }
+        $message = implode('; ', $kept);
+
+        return $message !== '' ? $message : 'No output from ia.';
     }
 
     /**

@@ -113,6 +113,13 @@ sudo usermod -aG adm cwagent
 python3 -m pip install --upgrade pip --break-system-packages || true
 python3 -m pip install --upgrade -r requirements.txt --break-system-packages
 
+# The voice stage (bin/voice_windows.py): CPU-only PyTorch, which is far smaller
+# than the default build, then SpeechBrain and Silero VAD. The model is loaded
+# once here so runs don't fetch it from Hugging Face.
+python3 -m pip install --upgrade torch torchaudio --index-url https://download.pytorch.org/whl/cpu --break-system-packages
+python3 -m pip install --upgrade -r requirements-voice.txt --break-system-packages
+python3 -c 'import os; from speechbrain.inference.speaker import EncoderClassifier as E; E.from_hparams(source="speechbrain/spkrec-ecapa-voxceleb", savedir=os.path.expanduser("~/.cache/rs-voice/ecapa"))'
+
 # Ensure user-level scripts (e.g., yt-dlp) are on PATH and available system-wide.
 LOCAL_BIN="$HOME/.local/bin"
 if [[ -d "$LOCAL_BIN" ]] && ! grep -qs "$LOCAL_BIN" "$HOME/.profile"; then

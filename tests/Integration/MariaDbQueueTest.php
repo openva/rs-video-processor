@@ -6,6 +6,10 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use RichmondSunlight\VideoProcessor\Analysis\Bills\BillDetectionJobQueue;
 use RichmondSunlight\VideoProcessor\Analysis\Speakers\SpeakerJobQueue;
+use RichmondSunlight\VideoProcessor\Analysis\Voice\VoiceJobQueue;
+use RichmondSunlight\VideoProcessor\Analysis\Voice\VoiceTurn;
+use RichmondSunlight\VideoProcessor\Analysis\Voice\VoiceTurnWriter;
+use RichmondSunlight\VideoProcessor\Analysis\Voice\VoiceprintStore;
 use RichmondSunlight\VideoProcessor\Archive\ArchiveCaptionQueue;
 use RichmondSunlight\VideoProcessor\Archive\ArchiveJobQueue;
 use RichmondSunlight\VideoProcessor\Fetcher\VideoDownloadQueue;
@@ -201,5 +205,57 @@ class MariaDbQueueTest extends TestCase
         $this->assertContains($second[0], $seeded);
         $this->assertNotSame($first[0], $second[0], 'Two workers received the same video.');
         $this->assertSame([], array_intersect((new ArchiveCaptionQueue($workerA))->fetch(5), $seeded));
+    }
+
+    /** voice jobs wait for the speaker stage's rows, so the queue is not in queues(). */
+    public function testTwoWorkersNeverReceiveTheSameVoiceJob(): void
+    {
+        $workerA = $this->connect();
+        $workerB = $this->connect();
+        $row = ['path' => self::S3, 'video_index_cache' => json_encode(['event_type' => 'floor'], JSON_PRETTY_PRINT)];
+        $seeded = [$this->seed($workerA, $row), $this->seed($workerA, $row)];
+        foreach ($seeded as $id) {
+            $workerA->prepare("INSERT INTO video_index (file_id, time, screenshot, raw_text, type, linked_id, ignored, date_created)
+                VALUES (?, '00:00:00', '00000000', '/none', 'legislator', NULL, 'y', '2099-01-01 00:00:00')")->execute([$id]);
+        }
+
+        $this->assertGreaterThanOrEqual(2, (new VoiceJobQueue($workerA))->countPending());
+
+        $first = (new VoiceJobQueue($workerA))->fetch(1);
+        $second = (new VoiceJobQueue($workerB))->fetch(1);
+
+        $this->assertCount(1, $first);
+        $this->assertCount(1, $second);
+        $this->assertContains($first[0], $seeded);
+        $this->assertContains($second[0], $seeded);
+        $this->assertNotSame($first[0], $second[0], 'Two workers received the same video.');
+        $this->assertSame([], array_intersect((new VoiceJobQueue($workerA))->fetch(5), $seeded));
+    }
+
+    /** Officials' negative ids, and the voice tables, as structure.sql defines them. */
+    public function testVoiceTablesKeepOfficialsNegativeIds(): void
+    {
+        $pdo = $this->connect();
+        $id = $this->seed($pdo, ['path' => self::S3]);
+        (new VoiceTurnWriter($pdo))->replace($id, [new VoiceTurn(-101, 0, 30, 0.812)], '2099-01-01 00:00:00');
+        $stmt = $pdo->prepare('SELECT person_id, similarity FROM voice_turns WHERE file_id = ?');
+        $stmt->execute([$id]);
+        $this->assertSame([-101, '0.812'], array_map(
+            static fn($v) => is_numeric($v) && (string) (int) $v === (string) $v ? (int) $v : (string) $v,
+            $stmt->fetch(PDO::FETCH_NUM)
+        ));
+
+        $store = new VoiceprintStore($pdo);
+        $before = $store->load();
+        try {
+            $store->replaceAll([-101 => [0.6, 0.8]], [-101 => 20], [-101 => 1], '2099-01-01 00:00:00');
+            $this->assertEqualsWithDelta(0.8, $store->load()[-101][1], 1e-6);
+        } finally {
+            $pdo->exec('DELETE FROM voiceprints');
+            if ($before) {
+                $n = array_fill_keys(array_keys($before), 0);
+                $store->replaceAll($before, $n, $n, '2099-01-01 00:00:00');
+            }
+        }
     }
 }

@@ -41,6 +41,28 @@ class AudioExtractor
     }
 
     /**
+     * The audio as 16 kHz mono 16-bit WAV, for the voice stage. Whisper's 32 kbps
+     * MP3 (extract()) shifts the voice numbers away from those VOICE_MIN_SIMILARITY
+     * was calibrated on (median cosine 0.925). About 115 MB an hour.
+     */
+    public function extractLossless(string $videoUrl): string
+    {
+        $videoPath = $this->downloadVideo($videoUrl);
+        $audioPath = tempnam($this->workingDir, 'voice_') . '.wav';
+        $cmd = sprintf(
+            'ffmpeg -y -loglevel error -i %s -vn -ar 16000 -ac 1 -c:a pcm_s16le %s',
+            escapeshellarg($videoPath),
+            escapeshellarg($audioPath)
+        );
+        try {
+            $this->runCommand($cmd, 'Failed to extract audio for voice matching.');
+        } finally {
+            @unlink($videoPath);
+        }
+        return $audioPath;
+    }
+
+    /**
      * Extract the audio as a series of MP3 files of at most $segmentSeconds each.
      *
      * OpenAI's transcription endpoint rejects files over 25 MB. At 32 kbps a

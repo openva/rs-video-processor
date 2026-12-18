@@ -1,0 +1,7 @@
+# The voice stage's Python (bin/voice_windows.py). PyTorch itself is installed
+# first, CPU-only, by deploy/provision.sh; these are the versions
+# experiments/voiceprint/ was measured with.
+numpy==2.5.5
+speechbrain==1.1.2
+silero-vad==6.3
+soundfile==0.14.0

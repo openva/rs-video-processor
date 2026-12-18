@@ -125,6 +125,10 @@ run_pipeline_pass() {
   run_step "Step 11: Resolving raw text" php bin/resolve_raw_text.php
   run_step "Step 11b: Auditing recent links" php bin/audit_data.php --recent-days=30 --alert
 
+  run_step "Step 11c: Matching voices" php bin/detect_voices.php --limit=5
+  run_step "Step 11d: Building voiceprints" php bin/build_voiceprints.php
+  run_step "Step 11e: Matching voices again" php bin/detect_voices.php --rematch --limit=200
+
   run_step "Step 12: Archiving videos" php bin/upload_archive.php --limit=10
 
   run_step "Step 13: Sending new captions to the Internet Archive" php bin/sync_archive_captions.php --limit=10

@@ -148,6 +148,19 @@ New SQL in `src/` must run on SQLite as well as MariaDB, because the unit tests 
 ### video_index.raw_text must stay indexed
 `HistoricalRawTextLookup` looks up every entry the resolvers can't match by `raw_text`, and nearly all of them are OCR noise that never matches. Without the `raw_text` key on `video_index`, each lookup scanned the whole table (`EXPLAIN`: type ALL, about 4.2 million rows) and took over a second on the database: in November 2026 the "Resolving raw text" step ran five hours, retrying 12,378 entries to resolve 2, with the instance idle, until the 8-hour service timeout ended the run. A slow pipeline step with low CPU on the instance is the database working, not the instance.
 
+### Voices are matched to legislators, never shown alone
+The `voice` stage (`bin/detect_voices.php`, `src/Analysis/Voice/`) records who is speaking from when to when, by voice, in 10-second steps (`voice_turns`), so the website can cut clips where people stop talking rather than guess. `bin/voice_windows.py` is its only Python: SpeechBrain's pretrained ECAPA model and Silero VAD, unchanged, on the CPU. They give each video's per-second speech marks and per-window voice numbers. Those are kept at `voice/windows/{file_id}.bin` in the bucket, so nothing reads a video's audio twice. Everything else is PHP.
+
+A stretch names the closest voiceprint of anyone in office that day only at a similarity of at least `VOICE_MIN_SIMILARITY` (0.53). That cutoff came from two rounds of listening to committee stretches in December 2026 (`experiments/voiceprint/`): above it, 40 of 41 were right, and staff, witnesses and the public fell below it. Raise it rather than lower it.
+
+`bin/build_voiceprints.php` rebuilds the voiceprints (`voiceprints`) at most weekly. It learns them from the voice numbers kept in the bucket and the chyron-named turns, using only chyron rows whose text resembles the linked surname (`EnrollmentTurns`, `SurnameResemblance`). It then asks only for recent videos (60 days) and those with no turns to be matched again (`detect_voices.php --rematch`, which reads no audio). Matching everything again each week would keep the instance busy for hours. The exception is while the voiceprints are still growing (more than 10% more people than the last build, as in the first weeks): then every video is matched again, or those matched against the first few voiceprints would keep turns made without most legislators.
+
+The stage reads lossless audio (`AudioExtractor::extractLossless()`, 16 kHz WAV), never Whisper's 32 kbps MP3: the MP3's voice numbers differ from those the cutoff was calibrated on (median cosine 0.925 against 1.000), so 0.53 would not mean what was listened for. `bin/voice_windows.py` runs the model in batches of 8 windows. On the CPU, 16 or more were 50 times slower and took over 3 GB (measured December 2026); `tests/python/test_voice_windows.py` holds it there.
+
+The Lieutenant Governor and the Senate clerks have voiceprints of their own (`Officials`, negative ids) so their voices aren't pinned on senators.
+
+Voice turns with no chyron or speaker list behind them must not be shown until checked. The website uses voice turns only to bound turns a chyron or list has already named. Both tables are defined in richmondsunlight.com's `structure.sql`, copied here for the Docker tests.
+
 ## Manual YouTube Upload Pipeline
 
 When the server's `yt-dlp` cookie authentication fails for Senate videos:

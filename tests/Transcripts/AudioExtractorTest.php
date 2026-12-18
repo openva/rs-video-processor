@@ -44,6 +44,30 @@ class AudioExtractorTest extends TestCase
         }
     }
 
+    /**
+     * The voice stage's audio is lossless: the voice numbers of Whisper's 32 kbps
+     * MP3 differ from those the cutoff was calibrated on (median cosine 0.925).
+     */
+    public function testLosslessAudioIsSixteenKilohertzMonoPcm(): void
+    {
+        exec('ffmpeg -version > /dev/null 2>&1', $output, $status);
+        if ($status !== 0) {
+            $this->markTestSkipped('ffmpeg is required for audio extraction tests.');
+        }
+        $fixture = __DIR__ . '/../fixtures/house-floor.mp4';
+        if (!file_exists($fixture)) {
+            $this->markTestSkipped('Missing video fixture house-floor.mp4. Run bin/fetch_test_fixtures.php.');
+        }
+
+        $path = (new AudioExtractor())->extractLossless('file://' . $fixture);
+        try {
+            $header = unpack('a4riff/Vsize/a4wave/a4fmt/Vlength/vformat/vchannels/Vrate/Vbytes/valign/vbits', (string) file_get_contents($path, false, null, 0, 36));
+            $this->assertSame(['RIFF', 'WAVE', 1, 1, 16000, 16], [$header['riff'], $header['wave'], $header['format'], $header['channels'], $header['rate'], $header['bits']]);
+        } finally {
+            @unlink($path);
+        }
+    }
+
     /** Our own videos come from the bucket, never over HTTPS through CloudFront. */
     public function testDownloadsOurOwnVideosFromTheBucket(): void
     {

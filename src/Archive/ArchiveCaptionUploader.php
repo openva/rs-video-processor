@@ -136,9 +136,8 @@ class ArchiveCaptionUploader
             return;
         }
 
-        $message = trim(implode('; ', InternetArchiveUploader::withoutProgressBars($output)));
-        $message = $message !== '' ? $message : 'No output from ia upload command.';
-        if (ArchiveCaptions::isRateLimited($message)) {
+        $message = InternetArchiveUploader::errorMessage($output);
+        if (ArchiveCaptions::isRateLimited(implode("\n", $output))) {
             throw new NotReadyYet('The Internet Archive is turning uploads away for now: ' . $message, InternetArchiveUploader::BUSY_RECHECK_SECONDS, true);
         }
         throw new RuntimeException('Uploading the captions failed: ' . $message);

@@ -286,6 +286,50 @@ class InternetArchiveUploaderTest extends TestCase
     }
 
     /**
+     * When ia dies of an exception, Python prints the whole traceback, which
+     * ran to 40 lines of the log on 2026-12-17. Only the exception it ended
+     * with says what went wrong.
+     */
+    public function testATracebackIsLoggedAsItsLastLine(): void
+    {
+        // As ia reported it for file #18551 on 2026-12-17, shortened.
+        $output = [
+            'va-senate-20260123-18551:',
+            "urllib3.exceptions.SSLError: EOF occurred in violation of protocol (_ssl.c:2417)",
+            '',
+            'The above exception was the direct cause of the following exception:',
+            '',
+            'Traceback (most recent call last):',
+            '  File "/usr/lib/python3/dist-packages/requests/adapters.py", line 486, in send',
+            '    resp = conn.urlopen(',
+            '           ^^^^^^^^^^^^^',
+            'During handling of the above exception, another exception occurred:',
+            'Traceback (most recent call last):',
+            '  File "/usr/bin/ia", line 33, in <module>',
+            "    sys.exit(load_entry_point('internetarchive==3.5.0', 'console_scripts', 'ia')())",
+            '  File "/usr/lib/python3/dist-packages/requests/adapters.py", line 517, in send',
+            '    raise SSLError(e, request=request)',
+            "requests.exceptions.SSLError: (MaxRetryError(\"HTTPSConnectionPool(host='s3.us.archive.org', port=443): Max retries exceeded with url: /va-senate-20260123-18551/va-senate-20260123-18551.mp4 (Caused by SSLError(SSLEOFError(8, 'EOF occurred in violation of protocol (_ssl.c:2417)')))\"), 'https://s3.us.archive.org/va-senate-20260123-18551/va-senate-20260123-18551.mp4')",
+        ];
+
+        $message = InternetArchiveUploader::errorMessage($output);
+
+        $this->assertStringStartsWith('requests.exceptions.SSLError: ', $message);
+        $this->assertStringContainsString("host='s3.us.archive.org'", $message);
+        $this->assertStringNotContainsString('Traceback', $message);
+        $this->assertStringNotContainsString('File "', $message);
+    }
+
+    public function testOutputWithoutATracebackIsKeptWhole(): void
+    {
+        $this->assertSame(
+            'va-house-20250101-1:; error uploading video.mp4: 403 Forbidden. Access Denied.',
+            InternetArchiveUploader::errorMessage(['va-house-20250101-1:', ' error uploading video.mp4: 403 Forbidden. Access Denied.'])
+        );
+        $this->assertSame('No output from ia.', InternetArchiveUploader::errorMessage(['', "\r"]));
+    }
+
+    /**
      * When its task queue is full the archive turns away every upload, so
      * the job waits, and so does the rest of the run.
      */

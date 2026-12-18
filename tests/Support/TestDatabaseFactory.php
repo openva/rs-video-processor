@@ -120,6 +120,24 @@ class TestDatabaseFactory
             date_modified TEXT NOT NULL,
             PRIMARY KEY (file_id, stage)
         )');
+
+        $pdo->exec('CREATE TABLE IF NOT EXISTS voice_turns (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            file_id INTEGER NOT NULL,
+            person_id INTEGER NOT NULL,
+            start_seconds INTEGER NOT NULL,
+            end_seconds INTEGER NOT NULL,
+            similarity REAL NOT NULL,
+            date_created TEXT NOT NULL
+        )');
+
+        $pdo->exec('CREATE TABLE IF NOT EXISTS voiceprints (
+            person_id INTEGER PRIMARY KEY,
+            vector BLOB NOT NULL,
+            windows INTEGER NOT NULL,
+            videos INTEGER NOT NULL,
+            built_at TEXT NOT NULL
+        )');
     }
 
     public static function seedCommittees(PDO $pdo): void
