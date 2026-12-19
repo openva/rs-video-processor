@@ -1170,6 +1170,7 @@ CREATE TABLE `voice_turns` (
   PRIMARY KEY (`id`),
   KEY `file_id` (`file_id`,`start_seconds`),
   KEY `person_id` (`person_id`),
+  KEY `date_created` (`date_created`),
   CONSTRAINT `voice_turns_file` FOREIGN KEY (`file_id`) REFERENCES `files` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Used by rs-video-processor: who the voice says is speaking, from when to when. Voice-only turns are not shown.';
 /*!40101 SET character_set_client = @saved_cs_client */;

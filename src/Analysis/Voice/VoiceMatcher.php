@@ -87,8 +87,10 @@ final class VoiceMatcher
         $runs = self::runs($labels);
         for ($i = 1; $i < count($runs) - 1; $i++) {
             [$before, $mid, $after] = [$runs[$i - 1], $runs[$i], $runs[$i + 1]];
-            if ($before[0] !== self::UNKNOWN && $before[0] !== self::SILENCE && $before[0] === $after[0]
-                && $mid[2] - $mid[1] <= $bridge) {
+            if (
+                $before[0] !== self::UNKNOWN && $before[0] !== self::SILENCE && $before[0] === $after[0]
+                && $mid[2] - $mid[1] <= $bridge
+            ) {
                 for ($j = $mid[1]; $j < $mid[2]; $j++) {
                     $labels[$j] = $before[0];
                 }

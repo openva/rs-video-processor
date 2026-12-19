@@ -10,8 +10,8 @@
 # as an image, and deletes the instance. publish.sh then points the launch
 # template at the new image (through an SSM parameter) and deletes old images.
 #
-# Rebuild when provision.sh or requirements.txt changes, and monthly for
-# security updates: instances started from the image don't install them.
+# Rebuild when provision.sh, requirements.txt, or requirements-voice.txt
+# changes, and monthly for security updates: instances started from the image don't install them.
 # The application itself isn't in the image: each instance downloads the
 # latest deploy bundle when it boots.
 
@@ -125,6 +125,11 @@ build {
   provisioner "file" {
     source      = "${path.root}/../requirements.txt"
     destination = "${local.app_dir}/requirements.txt"
+  }
+
+  provisioner "file" {
+    source      = "${path.root}/../requirements-voice.txt"
+    destination = "${local.app_dir}/requirements-voice.txt"
   }
 
   provisioner "shell" {

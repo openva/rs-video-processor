@@ -214,7 +214,7 @@ wait
 Each run is a fresh EC2 instance, launched by rs-machine from a launch template (`terraform/`) and deleted when the pipeline finishes. It starts from a disk image with the software already installed (`image/`), and downloads the latest deploy bundle when it boots.
 
 * **The AWS setup:** `cd terraform && terraform apply`. See [`terraform/README.md`](terraform/README.md).
-* **The disk image:** `packer init image/ && packer build image/`, from this directory. Rebuild it when `deploy/provision.sh` or `requirements.txt` changes, and monthly for security updates.
+* **The disk image:** `packer init image/ && packer build image/`, from this directory. Rebuild it when `deploy/provision.sh`, `requirements.txt`, or `requirements-voice.txt` changes, and monthly for security updates.
 * **YouTube cookies:** upload them to `s3://deploy.richmondsunlight.com/rs-video-processor/youtube-cookies.txt`. Each instance fetches them at boot.
 * **Logs:** each instance's `/var/log/syslog`, which includes the pipeline's output, is in the CloudWatch Logs group `/rs-video-processor/pipeline` for 30 days, one stream per instance.
 

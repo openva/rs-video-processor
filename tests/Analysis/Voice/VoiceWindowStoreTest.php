@@ -43,8 +43,10 @@ class VoiceWindowStoreTest extends TestCase
         $bytes = (new VoiceWindows("\1\1\1", [0.0], [array_fill(0, 192, 0.5)]))->toBytes();
         $store = new VoiceWindowStore($this->s3([new Result([]), new Result(['Body' => $bytes])]));
         $store->put(7, $bytes);
-        $this->assertSame(['PutObject', 'voice/windows/7.bin', 'video.richmondsunlight.com'],
-            [$this->calls[0][0], $this->calls[0][1]['Key'], $this->calls[0][1]['Bucket']]);
+        $this->assertSame(
+            ['PutObject', 'voice/windows/7.bin', 'video.richmondsunlight.com'],
+            [$this->calls[0][0], $this->calls[0][1]['Key'], $this->calls[0][1]['Bucket']]
+        );
         $this->assertSame([0.0], $store->get(7)->starts);
     }
 

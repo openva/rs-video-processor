@@ -76,8 +76,15 @@ class VoiceProcessorTest extends TestCase
             }
         };
 
-        return new VoiceProcessor($this->pdo, $this->store, $audio, $computer,
-            new VoiceprintStore($this->pdo), new VoiceTurnWriter($this->pdo), 0.53);
+        return new VoiceProcessor(
+            $this->pdo,
+            $this->store,
+            $audio,
+            $computer,
+            new VoiceprintStore($this->pdo),
+            new VoiceTurnWriter($this->pdo),
+            0.53
+        );
     }
 
     private function turns(): array
