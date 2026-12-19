@@ -3,7 +3,10 @@
     "description": "Richmond Sunlight video processor utilities",
     "license": "MIT",
     "config": {
-        "vendor-dir": "includes/vendor"
+        "vendor-dir": "includes/vendor",
+        "platform": {
+            "php": "8.4.1"
+        }
     },
     "require": {
         "php": "^8.0",
