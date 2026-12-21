@@ -7,7 +7,8 @@
 # work). It makes the same launch: a disposable EC2 instance from the
 # rs-video-processor launch template, on Spot or, if Spot is refused, on
 # demand. The instance runs the pipeline until nothing is left to do, then
-# deletes itself. Does nothing if a processor is already running.
+# deletes itself. Does nothing if a processor is already running. Once the
+# instance is running, prints its IP address.
 #
 # Requirements:
 #   - AWS CLI (brew install awscli), with credentials that can launch
@@ -50,7 +51,7 @@ fi
 # because it couldn't see the first.
 running=$(aws ec2 describe-instances --region "$REGION" \
   --filters "Name=tag:Role,Values=$ROLE_TAG" "Name=instance-state-name,Values=pending,running" \
-  --query 'Reservations[].Instances[].[InstanceId,InstanceType,State.Name]' --output text)
+  --query 'Reservations[].Instances[].[InstanceId,InstanceType,State.Name,PublicIpAddress]' --output text)
 if [[ -n "$running" ]]; then
   echo "A video processor is already running:"
   echo "$running"
@@ -84,6 +85,17 @@ if ! id=$(launch --instance-market-options "$SPOT"); then
 fi
 
 echo "Launched $id ($type, $market). It deletes itself when the pipeline is done."
+
+# The public address is assigned only once the instance is running. A failed
+# wait (Spot reclaimed at once, say) shouldn't hide that the launch happened.
+echo "Waiting for it to start..."
+if aws ec2 wait instance-running --region "$REGION" --instance-ids "$id"; then
+  ip=$(aws ec2 describe-instances --region "$REGION" --instance-ids "$id" \
+    --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)
+  echo "Its IP address is $ip."
+else
+  echo "It didn't reach the running state; check it in the EC2 console." >&2
+fi
 echo
 echo "To watch it, once it has booted:"
 echo "  aws logs tail $LOG_GROUP --region $REGION --log-stream-name-prefix $id --follow"
