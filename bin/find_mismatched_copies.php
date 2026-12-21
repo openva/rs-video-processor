@@ -30,6 +30,7 @@
 
 declare(strict_types=1);
 
+use RichmondSunlight\VideoProcessor\Bootstrap\AppBootstrap;
 use RichmondSunlight\VideoProcessor\Fetcher\BucketReader;
 use RichmondSunlight\VideoProcessor\Fetcher\S3ClientFactory;
 use RichmondSunlight\VideoProcessor\Maintenance\CopyDurationCheck;
@@ -72,7 +73,9 @@ $check = new CopyDurationCheck(static function (string $url) use ($bucket): ?flo
     return CopyDurationCheck::ffprobe($bucket->presignedUrl($url, '+15 minutes') ?? $url);
 });
 $repair = new WrongCopyRepair();
-$requeuer = new VideoRequeuer($pdo);
+// Measuring every copy takes hours, longer than the database keeps an idle
+// connection open, so each requeue gets a connection of its own.
+$connect = AppBootstrap::connectionFactory();
 
 $tally = ['match' => 0, 'mismatch' => 0, 'unknown' => 0];
 $mismatched = [];
@@ -106,7 +109,7 @@ foreach ($files as $file) {
 
     if ($apply && $decision['action'] === 'requeue') {
         try {
-            $requeuer->requeue((int) $file['id']);
+            (new VideoRequeuer($connect()))->requeue((int) $file['id']);
         } catch (Throwable $e) {
             echo '   NOT requeued: ' . $e->getMessage() . "\n";
         }
