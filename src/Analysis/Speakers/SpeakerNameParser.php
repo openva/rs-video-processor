@@ -5,7 +5,7 @@ namespace RichmondSunlight\VideoProcessor\Analysis\Speakers;
 class SpeakerNameParser
 {
     /**
-     * Longer than any name plate. When a meeting shows a presentation, the
+     * Longer than any speaker's chyron. When a meeting shows a presentation, the
      * speaker crop takes in a line of the slide (107 characters, on file
      * #17448), which is not a name and was too long for video_index.raw_text.
      */
@@ -21,6 +21,9 @@ class SpeakerNameParser
         }
 
         $value = strtr($value, ['0' => 'O', '1' => 'I']);
+        // A lone lowercase letter at either end is never part of a name: it is
+        // the House committee chyron's speaker icon, or the room beside the chyron.
+        $value = preg_replace(['/^[a-z] /', '/ [a-z]$/'], '', $value);
         $value = $this->stripLeadingTitles($value);
         $value = trim(preg_replace('/\s+/', ' ', $value));
 

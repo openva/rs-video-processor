@@ -43,11 +43,11 @@ class NonNameTextTest extends TestCase
         return [
             ['Scott A. Surovell'],
             ['Delegate Davis'],
-            // Places on older plates hold the words as parts of others.
+            // Places on older chyrons hold the words as parts of others.
             ['Senator Stuart (R) Stafford'],
             ['Del. L. Mark Dudenhefer Stafford (R-2)'],
             ['MCQUINN'],
-            // A title before the name is the name plate's, not a caption.
+            // A title before the name is the chyron's, not a caption.
             ['Chair Surovell'],
             ['Vice Chair Deeds'],
         ];

@@ -11,7 +11,7 @@
  * ("WILLIAMS GRAVES" from Wren Williams to Angelia Williams Graves, "Senator
  * McWaters" from Frank Wagner to Jeff McWaters) and unlinked about 1,800 (committee
  * staff such as "Hatcher", "Delegate Cole" when two Coles sat, and OCR noise, some
- * of it a garbled older plate that was linked right).
+ * of it a garbled older chyron that was linked right).
  *
  * Without --apply, only reports. The website caches each legislator's clips for a day,
  * so corrected pages change within 24 hours.

@@ -165,7 +165,7 @@ rs-video-processor/
 ├── src/                          # Core application code (PSR-4)
 │   ├── Bootstrap/                # App initialization
 │   ├── Scraper/                  # House/Senate metadata collection
-│   │   ├── House/                # House video site scraper (Sliq's, until December 2026)
+│   │   ├── House/                # House video site scraper (video.house.virginia.gov)
 │   │   └── Senate/               # Granicus platform scraper
 │   ├── Sync/                     # Database synchronization
 │   ├── Fetcher/                  # Video downloading
@@ -327,7 +327,7 @@ Legacy code in `includes/` uses require/include.
 
 The House's own site, whose videos are on its YouTube channel; `HouseVideoSiteScraper`. See CLAUDE.md, "The House left Sliq in December 2026". Until then, the House used Sliq:
 
-#### Sliq (until December 2026)
+#### Sliq (until December 2026; its scraper, `HouseScraper`, was removed then)
 
 - Base URL: `https://sg001-harmony.sliq.net/`
 - Listing endpoint: `/en/api/Data/GetListViewData`

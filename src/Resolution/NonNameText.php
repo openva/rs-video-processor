@@ -8,8 +8,8 @@ namespace RichmondSunlight\VideoProcessor\Resolution;
  * because the history of past links does not: "HAC Analyst" had been linked to one delegate 450
  * times, "Public Testimony" to 17 legislators.
  *
- * Whole words only, so places on older name plates ("Stafford") are not "staff". A title before
- * the name ("Chair Surovell") is the name plate's own, and is allowed.
+ * Whole words only, so places on older chyrons ("Stafford") are not "staff". A title before
+ * the name ("Chair Surovell") is the chyron's own, and is allowed.
  *
  * Also text on the ignore list (config/chyron_ignore.yaml: banners, rooms, status cards,
  * committees, officers who are not legislators), and OCR noise.
@@ -34,7 +34,7 @@ final class NonNameText
     }
 
     /**
-     * OCR's reading of a blank or blurred plate: no word of three letters or
+     * OCR's reading of a blank or blurred chyron: no word of three letters or
      * more but runs of E and S or of one letter ("EEE", "SE EE EE", "A EE",
      * "OOOO"). Every name has one ("Cox"). "A EE" had been linked to one
      * senator 101 times. OCR often reads an l as a bar, so "Sas|aw" is Saslaw.

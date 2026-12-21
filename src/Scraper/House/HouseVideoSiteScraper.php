@@ -28,16 +28,19 @@ class HouseVideoSiteScraper implements VideoSourceScraperInterface
     public const SOURCE = 'house-youtube';
     private const DEFAULT_BASE = 'https://video.house.virginia.gov';
 
-    /** A bill tag: "HB 746", "HJ 12", "SB1". */
-    private const BILL = '/^[HS][BJR]\s*\d{1,4}$/i';
+    /** A bill tag: "HB 746", "HJ 12", "SB1", "HJR 317" (HJ 317). */
+    private const BILL = '/^[HS](B|JR?|R)\s*\d{1,4}$/i';
 
     /**
      * Timeline headings that are neither people nor bills ("Memorial Resolutions",
-     * "Calendar"). A name that slips through is harmless: it only fails to match
-     * a legislator.
+     * "HB 3rd Uncontested", "Morning Hour"), from 91 floor sessions of 2025 and
+     * 2026. Headings without lowercase letters ("JOINT ASSEMBLY", "HPR25") are
+     * caught by that, and a tag with a comma always names a person
+     * ("HAC Analyst, Andrea Peeks"); see isHeading().
      */
     private const HEADING = '/\b(resolutions?|calendar|reading|prayer|pledge|announcements?|adjourn\w*|recess'
-        . '|orders?|business|communications?|reports?|motions?|bills|roll\s+call|journal|introductions?)\b/i';
+        . '|orders?|business|communications?|reports?|motions?|bills|roll\s+call|journal|introductions?'
+        . '|uncontested|morning\s+hour|personal\s+privilege|joint\s+assembly|amendments?|recommendations?)\b/i';
 
     public function __construct(
         private HttpClientInterface $client,
@@ -251,14 +254,25 @@ class HouseVideoSiteScraper implements VideoSourceScraperInterface
                 continue;
             }
             $time = gmdate('H:i:s', $seconds);
-            if (preg_match(self::BILL, $text)) {
+            // Headings ("Memorial Resolutions") go in the agenda with the bills:
+            // they end the bill before them (AgendaExtractor).
+            if (preg_match(self::BILL, $text) || ($type === null && self::isHeading($text))) {
                 $agenda[] = ['text' => $text, 'start_time' => $time];
-            } elseif ($type === 'speaker' || ($type === null && !preg_match(self::HEADING, $text))) {
+            } elseif ($type === 'speaker' || $type === null) {
                 $speakers[] = ['name' => $text, 'start_time' => $time];
             }
         }
 
         return [$speakers, $agenda];
+    }
+
+    /** Whether an untyped timeline tag is a heading rather than a person. */
+    private static function isHeading(string $text): bool
+    {
+        if (str_contains($text, ',')) {
+            return false;
+        }
+        return preg_match(self::HEADING, $text) === 1 || preg_match('/\p{Ll}/u', $text) !== 1;
     }
 
     private function eventType(string $title, ?string $category): string

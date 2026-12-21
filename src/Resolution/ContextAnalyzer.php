@@ -138,6 +138,10 @@ class ContextAnalyzer
                 // Extract agenda bills
                 if (isset($cache['agenda']) && is_array($cache['agenda'])) {
                     foreach ($cache['agenda'] as $item) {
+                        // Scraped agendas list items with text and a time.
+                        if (is_array($item) && is_string($item['text'] ?? null)) {
+                            $item = $item['text'];
+                        }
                         if (is_string($item)) {
                             // Parse bill references from agenda text
                             preg_match_all('/\b([HS][BJR]R?)\s*(\d{1,4})\b/i', $item, $matches);

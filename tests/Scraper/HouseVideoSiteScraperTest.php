@@ -148,8 +148,12 @@ class HouseVideoSiteScraperTest extends TestCase
         }
     }
 
-    /** A floor session's timeline also names its parts, which are neither people nor bills. */
-    public function testFloorHeadingsAreNotSpeakers(): void
+    /**
+     * A floor session's timeline also names its parts, which are neither people
+     * nor bills. They go in the agenda, where they end the bill before them
+     * (AgendaExtractor).
+     */
+    public function testFloorHeadingsAreAgendaNotSpeakers(): void
     {
         $record = $this->onlyRecord('house-site-floor.html');
 
@@ -158,7 +162,54 @@ class HouseVideoSiteScraperTest extends TestCase
         $this->assertContains('Del. Thomas A. (Tom) Garrett, Jr.', $names);
         $this->assertNotContains('Memorial Resolutions', $names);
         $this->assertNotContains('Commending Resolutions', $names);
-        $this->assertContains(['text' => 'HB 30', 'start_time' => '00:46:06'], $record['agenda']);
+        $this->assertSame(
+            [
+                ['text' => 'Memorial Resolutions', 'start_time' => '00:44:16'],
+                ['text' => 'Commending Resolutions', 'start_time' => '00:45:03'],
+                ['text' => 'HB 30', 'start_time' => '00:46:06'],
+            ],
+            array_slice($record['agenda'], 0, 3)
+        );
+    }
+
+    /**
+     * video.house.virginia.gov/videos/Uyku41m_Po4: a floor session whose
+     * timeline names no one. "Morning Hour" and "POINTS OF PERSONAL PRIVILEGE"
+     * were taken for speakers.
+     */
+    public function testMorningHourAndPersonalPrivilegeAreHeadings(): void
+    {
+        $record = $this->onlyRecord('house-site-floor-morning-hour.html');
+
+        $this->assertSame([], $record['speakers']);
+        $this->assertSame(
+            ['Morning Hour', 'POINTS OF PERSONAL PRIVILEGE', 'HB 7001', 'HJ 7001', 'HJ 7002',
+                'Memorial Resolutions', 'Commending Resolutions', 'House is in Recess'],
+            array_column($record['agenda'], 'text')
+        );
+    }
+
+    /**
+     * Tags read from 91 floor sessions and 108 other meetings of 2025 and 2026
+     * (December 2026). A tag with a comma names a person ("HAC Analyst, Andrea
+     * Peeks", "Del. Don L. Scott, Jr."), however its title reads; one without
+     * lowercase letters is a heading.
+     */
+    public function testTheKindsOfFloorTag(): void
+    {
+        $record = $this->onlyRecord('house-site-floor-tag-kinds.html');
+
+        $this->assertSame(
+            ['Del. Don L. Scott, Jr.', 'Mr. Speaker', 'HAC Analyst, Andrea Peeks', 'McQuinn',
+                'Donna Bonessi, Director of Employment Services & Special Programs'],
+            array_column($record['speakers'], 'name')
+        );
+        $this->assertSame(
+            ['HB 3rd Uncontested', 'SB 3rd Uncontested', 'Resolutions Uncontested', 'Uncontested HB Gov Recommendation',
+                'Ad Hoc Uncontested', 'Committee Approved Budget Amendments', 'JOINT ASSEMBLY', 'HOUSE OF DELEGATES',
+                'HPR25', 'HJR 317'],
+            array_column($record['agenda'], 'text')
+        );
     }
 
     public function testFloorSessionsAreFloor(): void

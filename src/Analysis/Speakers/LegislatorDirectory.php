@@ -7,11 +7,11 @@ use RichmondSunlight\VideoProcessor\Resolution\FuzzyMatcher\NameMatcher;
 use RichmondSunlight\VideoProcessor\Resolution\NonNameText;
 
 /**
- * Matches a speaker's name, from a name plate or an official speaker list, to
+ * Matches a speaker's name, from a chyron or an official speaker list, to
  * people.id.
  *
  * Only people in office on the video's date are considered: matched against
- * everyone who ever served, name plates were taken for legislators long gone
+ * everyone who ever served, chyrons were taken for legislators long gone
  * ("DAVID LEVY" for Glenn Davis, who left in 2024). Legislators of either
  * chamber are considered, because they testify on their bills before the
  * other chamber's committees; the chamber (the speaker's title, or else the
@@ -156,11 +156,11 @@ class LegislatorDirectory
     }
 
     /**
-     * The name alone, from the text of a name plate or a speaker list.
+     * The name alone, from the text of a chyron or a speaker list.
      */
     private function clean(string $text): string
     {
-        // Plates before 2020 have a second line, "(R) James City" or "Lynchburg (R23)",
+        // Chyrons before 2020 have a second line, "(R) James City" or "Lynchburg (R23)",
         // which is no part of the name, and nor is a party that follows it on one
         // line. A nickname in parentheses, "C. E. (Cliff) Hayes", is.
         $text = preg_split('/[\r\n]+/', trim($text))[0];

@@ -8,7 +8,7 @@ use RichmondSunlight\VideoProcessor\Analysis\Speakers\LegislatorDirectory;
 
 /**
  * Names and terms as they are in production: people.name is "Last, First",
- * people.name_formal is how name plates write it.
+ * people.name_formal is how chyrons write it.
  */
 class LegislatorDirectoryTest extends TestCase
 {
@@ -57,7 +57,7 @@ class LegislatorDirectoryTest extends TestCase
         $this->directory = new LegislatorDirectory($pdo);
     }
 
-    public function testMatchesTheNameAsNamePlatesWriteIt(): void
+    public function testMatchesTheNameAsChyronsWriteIt(): void
     {
         $this->assertSame(self::RICHARD_STUART, $this->directory->matchId('Richard H. Stuart', '2025-02-01', 'senate'));
     }
@@ -74,9 +74,9 @@ class LegislatorDirectoryTest extends TestCase
 
     public function testDoesNotMatchAnotherNameThatLooksAlike(): void
     {
-        // File 5167: a name plate read "DAVID LEVY", which was taken for Glenn Davis.
+        // File 5167: a chyron read "DAVID LEVY", which was taken for Glenn Davis.
         $this->assertNull($this->directory->matchId('DAVID LEVY', '2023-07-22', 'senate'));
-        // Name plates of Sen. William M. Stanley were taken for Martin Williams, out of office since 2008.
+        // Chyrons of Sen. William M. Stanley were taken for Martin Williams, out of office since 2008.
         $this->assertNull($this->directory->matchId('WILLIAM M. STANLEY', '2025-07-22', 'senate'));
     }
 
@@ -100,13 +100,13 @@ class LegislatorDirectoryTest extends TestCase
         $this->assertSame(self::RICHARD_STUART, $this->directory->matchId('STUART', '2025-02-01', 'house'));
     }
 
-    public function testMatchesTheNameLineOfATwoLinePlate(): void
+    public function testMatchesTheNameLineOfATwoLineChyron(): void
     {
-        // Plates before 2020 put the place and party on a second line.
+        // Chyrons before 2020 put the place and party on a second line.
         $this->assertSame(285, $this->directory->matchId("Senator Norment\n(R) James City", '2010-02-01', 'senate'));
         $this->assertSame(334, $this->directory->matchId("Del. T. Scott Garrett\nLynchburg (R23)", '2010-02-01', 'house'));
         $this->assertSame(80, $this->directory->matchId("Del. Thomas D. Rust\nFairfax (R86)", '2010-02-01', 'house'));
-        // The same plate, read as one line.
+        // The same chyron, read as one line.
         $this->assertSame(285, $this->directory->matchId('Senator Norment (R) James City', '2010-02-01', 'senate'));
     }
 

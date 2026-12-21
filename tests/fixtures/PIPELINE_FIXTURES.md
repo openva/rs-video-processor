@@ -1,81 +1,23 @@
 # Pipeline End-to-End Test Fixtures
 
-The end-to-end pipeline test (`tests/Integration/PipelineEndToEndTest.php`) requires the following fixtures. Some already exist in this directory; others must be created manually.
+The end-to-end pipeline test (`tests/Integration/PipelineEndToEndTest.php`) runs a House floor session through every stage, on one SQLite database.
 
 ## Binary Dependencies
 
 - **ffmpeg** — used by ScreenshotGenerator to extract frames
 - **tesseract** — used by FrameClassifier and BillTextExtractor for OCR
 
-If either is missing the test is skipped automatically.
+If either is missing, or `house-floor.mp4` is, the test is skipped.
 
-## Already Available
+## Fixtures
 
 | File | Source | Notes |
 |------|--------|-------|
-| `house-floor.mp4` | `bin/fetch_test_fixtures.php` | Short House floor video clip. Run the fetch script if missing. |
-| `house-floor-video.html` | Checked into repo | House floor session detail page (Feb 12, 2025 "Regular Session"). Contains Root.clone data with downloadMediaUrls, AgendaTree, Speakers, and ccItems. The ccItems data is used by the scraper to generate WebVTT captions automatically. |
+| `house-site-floor-listing.html` | Checked in | A listing page of video.house.virginia.gov whose first meeting is a floor session (June 29, 2026, Special Session 1). |
+| `house-site-floor.html` | Checked in | That meeting's page (`/videos/dBj1dNIQx2s`), with its timeline of speakers, headings and bills. |
+| `house-floor.mp4` | `bin/fetch_test_fixtures.php` | A two-minute House floor clip (February 12, 2025), the "downloaded" video. Not checked in. |
+| `house-floor.vtt` | Checked in | That clip's captions, the start of what Sliq's page for the session gave. |
 
-## Must Be Created
+The scraped record and the video are of different sessions: the test checks that each stage takes the previous stage's output, not that the speakers or bills found match the record's. The record's date and timeline go through bill detection, speaker detection and metadata indexing as a real one would.
 
-### `house-floor-listing.json`
-
-The House listing API response fixture. The existing `house-listing.json` has an Appropriations (committee) entry that doesn't match `house-floor-video.html`. The pipeline test needs a listing that includes a **floor session** entry pointing to the same video represented by `house-floor-video.html`.
-
-**How to create it:**
-
-Fetch the listing API for the week of February 12, 2025:
-
-```bash
-curl -s 'https://sg001-harmony.sliq.net/00304/Harmony/en/api/Data/GetListViewData?categoryId=-1&fromDate=2025-02-12T00:00:00&endDate=2025-02-12T23:59:59&searchTime=&searchForward=true&order=0' -o tests/fixtures/house-floor-listing.json
-```
-
-The response must contain an entry with `"Id": 20838` (matching the content entity ID in `house-floor-video.html`). If the API returns multiple entries for that week, they can all be kept — the test uses `maxRecords: 1` and processes only the first event with a valid `Id`.
-
-If the API is unavailable, copy `house-listing.json` and replace the Appropriations entry with a floor session entry. The minimum required structure is:
-
-```json
-{
-  "NextTime": null,
-  "PreviousTime": null,
-  "Weeks": [
-    {
-      "WeekStart": "2025-02-10T00:00:00",
-      "ContentEntityDatas": [
-        {
-          "Title": "Regular Session",
-          "IconUri": "",
-          "EntityStatus": -1,
-          "EntityStatusDesc": "Adjourned",
-          "Location": "",
-          "Description": "February 12, 2025 - Regular Session",
-          "ThumbnailUri": "/00304/Harmony/images/video_small.png",
-          "ScheduledStart": "2025-02-12T11:46:00",
-          "ScheduledEnd": "2025-02-12T13:52:00",
-          "HasArchiveStream": true,
-          "ActualStart": "2025-02-12T11:46:00",
-          "ActualEnd": "2025-02-12T13:52:00",
-          "LastModifiedTime": "2025-02-12T14:00:00",
-          "CommitteeId": null,
-          "VenueId": null,
-          "ForeignKey": "20838",
-          "Id": 20838,
-          "Tag": null
-        }
-      ]
-    }
-  ]
-}
-```
-
-## Fixture Relationships
-
-The fixtures form a coherent set representing one House floor session:
-
-```
-house-floor-listing.json  -->  lists the session (scrape stage reads this)
-house-floor-video.html    -->  session detail page (scrape stage reads this; also provides captions via ccItems)
-house-floor.mp4           -->  the video file (download/screenshot stages use this)
-```
-
-All three must represent the same session for the pipeline to flow correctly. The existing `house-floor-video.html` is dated February 12, 2025, so the listing should match that date.
+Until December 2026 the record came from Sliq's listing and page (`house-floor-listing.json`, `house-floor-video.html`), through the Sliq scraper, which was removed when the House left Sliq.

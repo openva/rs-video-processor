@@ -9,7 +9,7 @@ use RichmondSunlight\VideoProcessor\Resolution\SurnameResemblance;
 /**
  * Corrects video_index rows that name, as the speaker, someone who held no
  * office on the video's date. Until December 2026 LegislatorDirectory matched
- * names against everyone who had ever served, so a name plate reading "DAVID
+ * names against everyone who had ever served, so a chyron reading "DAVID
  * LEVY" in 2025 was taken for Glenn Davis, who left the House in 2024, and his
  * page showed it as his. Each such row is matched again, against the people in
  * office that day, and is linked to whoever matches, or to no one.
@@ -23,7 +23,7 @@ use RichmondSunlight\VideoProcessor\Resolution\SurnameResemblance;
  * about 1,500 rows. Such a row is linked to whoever LegislatorDirectory finds
  * instead, or, where it finds no one, unlinked if the text can't name the
  * person (SurnameResemblance) or names two people equally. Otherwise it is
- * left alone: about 16,000 links from older plates ("Del. Algie T. Howell. Jr.
+ * left alone: about 16,000 links from older chyrons ("Del. Algie T. Howell. Jr.
  * Norfolk (D-90)") are right, though LegislatorDirectory can't read them.
  */
 class SpeakerLinkRepairer
@@ -135,13 +135,13 @@ class SpeakerLinkRepairer
      * Whether a link to someone then in office is plainly wrong, given what
      * LegislatorDirectory finds for its text now.
      *
-     * Today's matcher reads older plates badly ("Robert G. Marshall" as Daniel
+     * Today's matcher reads older chyrons badly ("Robert G. Marshall" as Daniel
      * Marshall, "Senator J. Miller (D) Newport News" as Paula Miller), so where
      * the text could name the stored person, only the chamber can overrule it:
      * "WILLIAMS GRAVES" in a Senate committee is the senator, not Wren
      * Williams of the House. And a tie unlinks only a bare title and surname
-     * ("Delegate Cole"), not a longer plate the matcher couldn't place; nor is a
-     * plate with a party and district unlinked for a garbled surname.
+     * ("Delegate Cole"), not a longer chyron the matcher couldn't place; nor is a
+     * chyron with a party and district unlinked for a garbled surname.
      *
      * @param array{raw_text:string, date:string, chamber:?string} $row
      * @param list<int> $ids LegislatorDirectory's best matches
@@ -157,7 +157,7 @@ class SpeakerLinkRepairer
             return $this->bareTitleAndSurname($text);
         }
         // A party and district ("(R-20)", "(D80)", OCR's "(0-41)") marks a legislator's
-        // plate whose surname OCR garbled ("Dickie Be Slaunlon"); committee staff have none.
+        // chyron whose surname OCR garbled ("Dickie Be Slaunlon"); committee staff have none.
         return !$couldBeThem && !preg_match('/\(\s*[RDI0]\s*(?:\)|[-\x{2013}]?\s*\d)/u', $text);
     }
 

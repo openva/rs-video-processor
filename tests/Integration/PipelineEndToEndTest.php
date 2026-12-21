@@ -38,7 +38,7 @@ use RichmondSunlight\VideoProcessor\Fetcher\StorageInterface;
 use RichmondSunlight\VideoProcessor\Fetcher\VideoDownloadJob;
 use RichmondSunlight\VideoProcessor\Fetcher\VideoDownloadProcessor;
 use RichmondSunlight\VideoProcessor\Fetcher\VideoMetadataExtractor;
-use RichmondSunlight\VideoProcessor\Scraper\House\HouseScraper;
+use RichmondSunlight\VideoProcessor\Scraper\House\HouseVideoSiteScraper;
 use RichmondSunlight\VideoProcessor\Screenshots\ScreenshotGenerator;
 use RichmondSunlight\VideoProcessor\Screenshots\ScreenshotJob;
 use RichmondSunlight\VideoProcessor\Sync\VideoFilter;
@@ -59,8 +59,9 @@ use RichmondSunlight\VideoProcessor\Transcripts\TranscriptWriter;
  *
  * All stages share a single SQLite PDO, so stage N's DB writes become stage N+1's input.
  *
- * Requires: ffmpeg, tesseract, house-floor.mp4 fixture, house-floor-video.html fixture,
- *           house-floor-listing.json fixture, house-floor.vtt fixture.
+ * Requires: ffmpeg, tesseract, and the house-floor.mp4 fixture. The record is
+ * scraped from saved pages of the House's video site, whose videos are on
+ * YouTube; house-floor.mp4 and house-floor.vtt stand in for the download.
  */
 class PipelineEndToEndTest extends TestCase
 {
@@ -92,14 +93,11 @@ class PipelineEndToEndTest extends TestCase
     public function testFullPipelineHouseFloor(): void
     {
         // ── Stage 1: SCRAPE ──
-        $listingJson = file_get_contents($this->fixtureDir . '/house-floor-listing.json');
-        $detailHtml = file_get_contents($this->fixtureDir . '/house-floor-video.html');
-
         $client = new FakeHttpClient([
-            'GetListViewData' => $listingJson,
-            'PowerBrowser' => $detailHtml,
+            '/videos?page=' => file_get_contents($this->fixtureDir . '/house-site-floor-listing.html'),
+            '/videos/' => file_get_contents($this->fixtureDir . '/house-site-floor.html'),
         ]);
-        $scraper = new HouseScraper($client, 'https://example.test', [], $this->logger, 1);
+        $scraper = new HouseVideoSiteScraper($client, $this->logger, 1);
         $records = $scraper->scrape();
 
         $this->assertNotEmpty($records, 'Scraper should return at least one record');
@@ -139,12 +137,11 @@ class PipelineEndToEndTest extends TestCase
         );
         $processor->setFixtureVideo($fixtureVideo);
 
-        // Use captions extracted by the scraper from the detail page's ccItems
-        if (!empty($record['captions'])) {
-            $captionPath = $this->tempDir . '/house-floor.vtt';
-            file_put_contents($captionPath, $record['captions']);
-            $processor->forcedCaptionPath = $captionPath;
-        }
+        // The video's captions, as the download would fetch them (a copy: the
+        // download deletes its caption file once stored).
+        $captionPath = $this->tempDir . '/house-floor.vtt';
+        copy($this->fixtureDir . '/house-floor.vtt', $captionPath);
+        $processor->forcedCaptionPath = $captionPath;
 
         $videoIndexCache = json_decode($fileRow['video_index_cache'], true);
         $downloadJob = new VideoDownloadJob(
@@ -385,8 +382,6 @@ class PipelineEndToEndTest extends TestCase
     {
         $required = [
             'house-floor.mp4' => 'Run bin/fetch_test_fixtures.php to download.',
-            'house-floor-video.html' => 'House floor video detail page fixture.',
-            'house-floor-listing.json' => 'House listing API response with a floor session entry. See tests/fixtures/PIPELINE_FIXTURES.md.',
         ];
 
         foreach ($required as $file => $hint) {

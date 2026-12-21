@@ -121,8 +121,13 @@ class BillDetectionProcessor
                 continue;
             }
             $bills = $this->parser->parse($text);
-            if (empty($bills) && !empty($agenda)) {
-                $bills = $this->matchAgenda($agenda, $entry['timestamp']);
+            // The bill the House's timeline tags as under way, if any, whatever
+            // OCR read: the tag is the House's own record (see AgendaExtractor).
+            if (!empty($agenda)) {
+                $bills = array_values(array_unique(array_merge(
+                    $bills,
+                    $this->agendaExtractor->billsAt($agenda, (int) $entry['timestamp'])
+                )));
             }
             $collected[] = [
                 'timestamp' => $entry['timestamp'],
@@ -183,17 +188,5 @@ class BillDetectionProcessor
         );
 
         return true;
-    }
-
-    private function matchAgenda(array $agenda, int $timestamp): array
-    {
-        $closest = null;
-        foreach ($agenda as $item) {
-            $time = (int) $item['time'];
-            if ($closest === null || abs($timestamp - $time) < abs($timestamp - $closest['time'])) {
-                $closest = $item;
-            }
-        }
-        return $closest ? [$closest['bill']] : [];
     }
 }

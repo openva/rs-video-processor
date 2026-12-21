@@ -11,7 +11,7 @@ class SpeakerMetadataExtractor
      */
     public function extract(?array $metadata): array
     {
-        // Support both 'Speakers' (raw from Sliq) and 'speakers' (normalized by HouseScraper)
+        // Support both 'Speakers' (raw from Sliq) and 'speakers' (as the scrapers record them)
         $speakerData = $metadata['speakers'] ?? $metadata['Speakers'] ?? null;
         if (!$metadata || empty($speakerData)) {
             return [];

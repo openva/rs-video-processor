@@ -6,8 +6,6 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use RichmondSunlight\VideoProcessor\Analysis\Metadata\MetadataIndexer;
 use RichmondSunlight\VideoProcessor\Analysis\Speakers\SpeakerMetadataExtractor;
-use RichmondSunlight\VideoProcessor\Scraper\House\HouseScraper;
-use RichmondSunlight\VideoProcessor\Tests\Support\FakeHttpClient;
 
 /**
  * House speaker timestamps are wall-clock times. They must be measured from
@@ -94,17 +92,6 @@ class SpeakerTimelineTest extends TestCase
 
         $this->assertSame(1089.0, $segments[0]['start']);
         $this->assertSame(1179.0, $segments[1]['start']);
-    }
-
-    public function testScraperRecordsWhenTheRecordingStarted(): void
-    {
-        $client = new FakeHttpClient([
-            'GetListViewData' => file_get_contents(__DIR__ . '/../../fixtures/house-listing.json'),
-            'PowerBrowserV2' => file_get_contents(__DIR__ . '/../../fixtures/house-committee-video.html'),
-        ]);
-        $records = (new HouseScraper($client, 'https://example.test/00304/Harmony'))->scrape();
-
-        $this->assertSame('2025-01-31T13:40:09', $records[0]['media_start']);
     }
 
     /**

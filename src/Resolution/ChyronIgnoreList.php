@@ -7,7 +7,7 @@ use RuntimeException;
 use Symfony\Component\Yaml\Yaml;
 
 /**
- * Text that recurs where a speaker's name plate or a bill number appears on
+ * Text that recurs where a speaker's chyron or a bill number appears on
  * screen, but is neither: config/chyron_ignore.yaml. NonNameText applies the
  * speaker list; ignoresBill() is for bill text.
  */

@@ -42,11 +42,16 @@ speaker_detection:
   default:
     min_date: "2020-01-01"
     regions:
-      # The name line only. The plate's second line is the district, and
+      # The name line only. The chyron's second line is the district, and
       # speaker OCR reads one line (--psm 7): with both lines in the crop it
       # read none of the 11 House names in tests/fixtures/house-floor.mp4.
       house_floor: [0.3, 0.77, 0.55, 0.06]
-      house_committee: [0, 0.05, 0.15, 0.1]
+      # The chyron under the bill banner, at the left ("Delegate Keys-Gamarra").
+      # [0, 0.05, 0.15, 0.1] took in the banner's bottom and read about half
+      # of the speakers tagged on video.house.virginia.gov in two 2026
+      # meetings; this reads 37 of 44, at 480p as at 720p
+      # (SpeakerDetectionFixtureTest::testHouseCommitteeChyrons).
+      house_committee: [0, 0.08, 0.2, 0.07]
       senate_floor: [0.14, 0.82, 1.0, 0.08]
       senate_committee: [0.14, 0.82, 0.86, 0.08]
 

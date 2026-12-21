@@ -78,7 +78,7 @@ class LinkAuditTest extends TestCase
         $this->assertSame([['bill_not_a_bill', 'ATE BULLS 0']], $this->audit(18758));
     }
 
-    /** Banners, rooms and committee names in the name plate's place. */
+    /** Banners, rooms and committee names in the chyron's place. */
     public function testFindsASpeakerLinkedFromABanner(): void
     {
         $this->index(5136, 'SENATE OF VIRGINIA A', 'legislator', L::WILL_DAVIS);

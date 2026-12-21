@@ -9,7 +9,7 @@ use RichmondSunlight\VideoProcessor\Resolution\NonNameText;
 
 /**
  * config/chyron_ignore.yaml, checked against text read from production video:
- * what recurs where a name plate or bill number belongs, but is neither.
+ * what recurs where a chyron or bill number belongs, but is neither.
  */
 class ChyronIgnoreListTest extends TestCase
 {
@@ -61,10 +61,10 @@ class ChyronIgnoreListTest extends TestCase
             'a former senator, before she was Lieutenant Governor' => ['GHAZALA F. HASHMI'],
             'run together' => ['DANICAA.ROEM'],
             'nickname' => ['J.D. DANNY DIGGS'],
-            'old House plate' => ['DEL. M. KIRKLAND COX'],
+            'old House chyron' => ['DEL. M. KIRKLAND COX'],
             'title and a short surname' => ['DELEGATE COX'],
             'House speaker list' => ['Delegate Watts'],
-            'old Senate plate' => ['SENATOR SASLAW'],
+            'old Senate chyron' => ['SENATOR SASLAW'],
             'a phrase inside a name is not the phrase' => ['KATE A SEARS'],
             'a delegate named like a word on the list' => ['DEL. ROBERT D. ORROCK. SR.'],
             'an l read as a bar' => ['Senator Sas|aw'],

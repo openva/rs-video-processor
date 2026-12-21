@@ -20,7 +20,7 @@ class SpeakerDetectionFixtureTest extends TestCase
                 '00:03:00' => 'Del. Jackie Hope Glass',
                 '00:03:30' => 'Del. C. Todd Gilbert',
                 '00:04:00' => 'Del. Joseph P. McNamara',
-                // Not 00:04:30: his plate flashes up for about a second there, and
+                // Not 00:04:30: his chyron flashes up for about a second there, and
                 // how much of it Tesseract reads differs between versions.
                 '00:04:45' => 'Del. Josh E. Thomas',
                 '00:05:15' => 'Del. Candi Mundon King',
@@ -66,6 +66,33 @@ class SpeakerDetectionFixtureTest extends TestCase
     public function testSenateCommitteeSpeakers(): void
     {
         $this->assertFixture('senate-committee', 'senate', 'committee');
+    }
+
+    /**
+     * The House's 2026 committee chyrons, from its YouTube videos (some 480p):
+     * "Delegate Keys-Gamarra" under the bill banner, at the left. The crop once
+     * took the chyron's top and the banner, and read half of these names.
+     * Saved frames rather than a video, so this runs without fetching fixtures.
+     */
+    public function testHouseCommitteeChyrons(): void
+    {
+        $this->requireBinary('tesseract');
+        $config = (new SpeakerChamberConfig())->getCrop('house', 'committee', '2026-02-10');
+        $extractor = new SpeakerTextExtractor(new SpeakerNameOcrEngine());
+        $parser = new SpeakerNameParser();
+        $chyrons = [
+            'finance-keys-gamarra.jpg' => 'Keys-Gamarra',
+            'finance-mcnamara.jpg' => 'McNamara',
+            'finance-oquinn.jpg' => "O'Quinn",
+            'finance-anthony.jpg' => 'Anthony',
+            'health-tran.jpg' => 'Tran',
+            'health-cole.jpg' => 'Cole, J.G.',
+        ];
+        foreach ($chyrons as $file => $name) {
+            $path = __DIR__ . '/../../fixtures/house-committee-chyrons/' . $file;
+            $text = $parser->parse($extractor->extract('house', $path, $config)) ?? '';
+            $this->assertNameDetected($name, $text, 'house-committee', $file);
+        }
     }
 
     private function assertFixture(string $key, string $chamber, string $event): void

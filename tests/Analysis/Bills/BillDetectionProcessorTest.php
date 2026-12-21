@@ -91,6 +91,99 @@ class BillDetectionProcessorTest extends TestCase
     }
 
     /**
+     * The House's site tags each bill when it is taken up. A frame takes the
+     * bill under way, if any, whatever OCR reads: not the closest bill, which
+     * named a bill before it was taken up.
+     */
+    public function testFillsUnreadFramesFromTheBillsTaggedOnTheTimeline(): void
+    {
+        $fixture = __DIR__ . '/../../fixtures/senate-floor.jpg';
+        $loader = $this->createMock(ScreenshotManifestLoader::class);
+        $loader->method('load')->willReturn(array_map(
+            static fn (int $t) => ['timestamp' => $t, 'full' => sprintf('https://video.richmondsunlight.com/x/%08d.jpg', $t + 1), 'thumb' => null],
+            [80, 100, 200, 400]
+        ));
+        $fetcher = $this->createMock(ScreenshotFetcher::class);
+        $fetcher->method('fetch')->willReturnCallback(function () use ($fixture) {
+            $temp = tempnam(sys_get_temp_dir(), 'bill_fixture_') . '.jpg';
+            copy($fixture, $temp);
+            return $temp;
+        });
+        $ocr = new class implements OcrEngineInterface {
+            public function extractText(string $imagePath): string
+            {
+                return '';
+            }
+        };
+
+        $pdo = new PDO('sqlite::memory:');
+        $pdo->exec('CREATE TABLE video_index (id INTEGER PRIMARY KEY AUTOINCREMENT, file_id INTEGER, time TEXT,
+            screenshot TEXT, raw_text TEXT, type TEXT, linked_id INTEGER, ignored TEXT, date_created TEXT)');
+        $processor = new BillDetectionProcessor(
+            $loader,
+            $fetcher,
+            new BillTextExtractor($ocr),
+            new BillParser(),
+            new BillResultWriter($pdo),
+            new ChamberConfig(),
+            new AgendaExtractor(),
+            null
+        );
+
+        $metadata = [
+            'speakers' => [['name' => 'Delegate Willett', 'start_time' => '00:05:00']],
+            'agenda' => [['text' => 'HB 746', 'start_time' => '00:01:30']],
+        ];
+        $job = new BillDetectionJob(1, 'house', null, 'committee', 'https://video.richmondsunlight.com/house/committee/x/', 'https://video.richmondsunlight.com/house/committee/x/manifest.json', $metadata, '2026-02-10');
+        $this->assertTrue($processor->process($job));
+
+        $rows = $pdo->query("SELECT screenshot, raw_text FROM video_index WHERE ignored = 'n' ORDER BY screenshot")->fetchAll(PDO::FETCH_ASSOC);
+        $this->assertSame(
+            [['screenshot' => '00000101', 'raw_text' => 'HB746'], ['screenshot' => '00000201', 'raw_text' => 'HB746']],
+            $rows,
+            'HB 746 from its tag (90s) until Willett is tagged (300s)'
+        );
+    }
+
+    /**
+     * A tagged bill is recorded even where OCR reads another bill (the banner
+     * still showing the last one, or misread): the site's tag is the House's
+     * own record of what was taken up.
+     */
+    public function testRecordsTheTaggedBillBesideWhatOcrReads(): void
+    {
+        $fixture = __DIR__ . '/../../fixtures/senate-floor.jpg';
+        $loader = $this->createMock(ScreenshotManifestLoader::class);
+        $loader->method('load')->willReturn([
+            ['timestamp' => 100, 'full' => 'https://video.richmondsunlight.com/x/00000101.jpg', 'thumb' => null],
+        ]);
+        $fetcher = $this->createMock(ScreenshotFetcher::class);
+        $fetcher->method('fetch')->willReturnCallback(function () use ($fixture) {
+            $temp = tempnam(sys_get_temp_dir(), 'bill_fixture_') . '.jpg';
+            copy($fixture, $temp);
+            return $temp;
+        });
+        $ocr = new class implements OcrEngineInterface {
+            public function extractText(string $imagePath): string
+            {
+                return 'HB 622 (Glass)';
+            }
+        };
+        $pdo = new PDO('sqlite::memory:');
+        $pdo->exec('CREATE TABLE video_index (id INTEGER PRIMARY KEY AUTOINCREMENT, file_id INTEGER, time TEXT,
+            screenshot TEXT, raw_text TEXT, type TEXT, linked_id INTEGER, ignored TEXT, date_created TEXT)');
+        $processor = new BillDetectionProcessor($loader, $fetcher, new BillTextExtractor($ocr), new BillParser(),
+            new BillResultWriter($pdo), new ChamberConfig(), new AgendaExtractor(), null);
+
+        $metadata = ['agenda' => [['text' => 'HB 746', 'start_time' => '00:01:30']]];
+        $job = new BillDetectionJob(1, 'house', null, 'committee', 'https://video.richmondsunlight.com/house/committee/x/', 'https://video.richmondsunlight.com/house/committee/x/manifest.json', $metadata, '2026-02-10');
+        $this->assertTrue($processor->process($job));
+
+        $bills = $pdo->query("SELECT raw_text FROM video_index WHERE ignored = 'n' ORDER BY raw_text")->fetchAll(PDO::FETCH_COLUMN);
+        $this->assertSame(['HB622', 'HB746'], $bills);
+    }
+
+    /**
      * A bill number stays on screen for many seconds, so reading every second
      * frame halves the OCR work and still places each bill to within two seconds.
      */

@@ -97,7 +97,7 @@ class SpeakerLinkRepairerTest extends TestCase
         $this->index(18842, '00:40:19', 'Hatcher', 98);
         $this->index(18842, '00:41:16', 'Delegate Watts', 98);
         $this->index(14916, '00:10:00', 'Delegate Cole', 449);
-        // An older plate today's matcher can't read, but which does name him.
+        // An older chyron today's matcher can't read, but which does name him.
         $this->index(700, '00:05:00', "Sen. Thomas K. Norment. Jr (R) James City", 285);
     }
 
@@ -130,7 +130,7 @@ class SpeakerLinkRepairerTest extends TestCase
         $this->assertSame([['raw_text' => 'Delegate Cole', 'from' => 449, 'to' => null]], $this->summarize($changes));
     }
 
-    public function testEveryLinkKeepsAnOlderPlateThatNamesThem(): void
+    public function testEveryLinkKeepsAnOlderChyronThatNamesThem(): void
     {
         $this->inOfficeCases();
 
@@ -141,7 +141,7 @@ class SpeakerLinkRepairerTest extends TestCase
     /**
      * Where the text resembles both people, only the chamber can say the stored one
      * is wrong: Wren Williams sits in the House, and that was a Senate committee.
-     * Today's matcher reads older plates badly, and both of these are right.
+     * Today's matcher reads older chyrons badly, and both of these are right.
      */
     public function testEveryLinkKeepsALinkTheTextAndChamberFit(): void
     {
@@ -159,7 +159,7 @@ class SpeakerLinkRepairerTest extends TestCase
         $this->assertSame([], $repairer->repair(801));
     }
 
-    public function testEveryLinkKeepsATieOnALongerPlate(): void
+    public function testEveryLinkKeepsATieOnALongerChyron(): void
     {
         $this->pdo->exec("INSERT INTO files (id, chamber, date) VALUES (802, 'house', '2014-02-01')");
         $this->index(802, '00:01:00', 'Del. Robert (3. Marshall Prince William (R-13)', 75);
@@ -170,10 +170,10 @@ class SpeakerLinkRepairerTest extends TestCase
     }
 
     /**
-     * A legislator's plate, by its party and district, whose surname OCR garbled:
+     * A legislator's chyron, by its party and district, whose surname OCR garbled:
      * the link was made when it could be read, and is right.
      */
-    public function testEveryLinkKeepsAGarbledPlateWithAPartyAndDistrict(): void
+    public function testEveryLinkKeepsAGarbledChyronWithAPartyAndDistrict(): void
     {
         $this->pdo->exec("INSERT INTO files (id, chamber, date) VALUES (803, 'house', '2013-02-01')");
         $this->index(803, '00:01:00', 'Del. Richard P. "Dickie" Be Slaunlon (R-20)', 75);

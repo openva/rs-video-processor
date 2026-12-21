@@ -1,4 +1,4 @@
-# Text that turns up where a speaker's name plate or a bill number appears on
+# Text that turns up where a speaker's chyron or a bill number appears on
 # screen, but is neither: banners, room names, status cards, captions,
 # committee names, calendar headings, and the names of officers who are not
 # legislators. Such text is never linked to a legislator (speakers) or a bill
@@ -68,7 +68,7 @@ speakers:
   - WINSOME EARLE-SEARS
   - EARLE SEARS
 
-  # Committee names, shown in the name plate's place between speakers
+  # Committee names, shown in the chyron's place between speakers
   - AGRICULTURE CHESAPEAKE AND NATURAL RESOURCES
   - AGRICULTURE CONSERVATION AND NATURAL RESOURCES
   - CONSERVATION AND NATURAL RESOURCES

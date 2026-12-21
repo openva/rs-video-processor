@@ -97,7 +97,7 @@ class OcrSpeakerExtractorTest extends TestCase
         );
     }
     /**
-     * Frames whose name plate region looks the same as the last one read reuse
+     * Frames whose chyron region looks the same as the last one read reuse
      * that reading instead of running OCR again.
      */
     public function testUnchangedFramesReuseTheLastReading(): void
@@ -107,14 +107,14 @@ class OcrSpeakerExtractorTest extends TestCase
         }
         $plain = imagecreatetruecolor(320, 180);
         imagefill($plain, 0, 0, imagecolorallocate($plain, 90, 90, 90));
-        $plate = imagecreatetruecolor(320, 180);
-        imagefill($plate, 0, 0, imagecolorallocate($plate, 200, 200, 200));
+        $chyron = imagecreatetruecolor(320, 180);
+        imagefill($chyron, 0, 0, imagecolorallocate($chyron, 200, 200, 200));
 
-        // Seconds 0-3 show a plate, 4-5 do not, 6-8 show it again.
+        // Seconds 0-3 show a chyron, 4-5 do not, 6-8 show it again.
         $frames = [];
-        foreach ([1, 1, 1, 1, 0, 0, 1, 1, 1] as $second => $hasPlate) {
+        foreach ([1, 1, 1, 1, 0, 0, 1, 1, 1] as $second => $hasChyron) {
             $path = tempnam(sys_get_temp_dir(), 'frame_') . '.jpg';
-            imagejpeg($hasPlate ? $plate : $plain, $path, 90);
+            imagejpeg($hasChyron ? $chyron : $plain, $path, 90);
             $frames[$second] = $path;
         }
 
@@ -142,7 +142,7 @@ class OcrSpeakerExtractorTest extends TestCase
             @unlink($path);
         }
         $this->assertSame([0, 4, 6], $ocrRuns, 'OCR runs only when the region changes.');
-        // A gap with no plate does not end a turn, as before.
+        // A gap with no chyron does not end a turn, as before.
         $this->assertSame([['name' => 'Smith', 'start' => 0.0]], $segments);
     }
 

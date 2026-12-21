@@ -7,10 +7,25 @@ use RichmondSunlight\VideoProcessor\Analysis\Speakers\SpeakerNameParser;
 
 class SpeakerNameParserTest extends TestCase
 {
-    public function testReadsANamePlate(): void
+    public function testReadsAChyron(): void
     {
         $parser = new SpeakerNameParser();
         $this->assertSame('JEREMY S. MCPIKE', $parser->parse("Senator JEREMY S. MCPIKE\n"));
+        $this->assertSame('JENNIFER D. CARROLL FOY', $parser->parse('JENNIFER D. CARROLL FOY'));
+    }
+
+    /**
+     * The House committee chyron is read with a little of the room beside it,
+     * and the speaker icon before it, which Tesseract reads as a stray letter.
+     * Read from the House's 2026 committee videos on YouTube.
+     */
+    public function testDropsAStrayLetterBesideTheName(): void
+    {
+        $parser = new SpeakerNameParser();
+        $this->assertSame('Anthony', $parser->parse('Delegate Anthony i'));
+        $this->assertSame("O'Quinn", $parser->parse("Delegate O'Quinn y"));
+        $this->assertSame('Henson', $parser->parse('d Delegate Henson'));
+        $this->assertSame('Cole. J.G.', $parser->parse('Delegate Cole. J.G.'));
         $this->assertSame('JENNIFER D. CARROLL FOY', $parser->parse('JENNIFER D. CARROLL FOY'));
     }
 

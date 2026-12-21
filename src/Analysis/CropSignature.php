@@ -8,14 +8,14 @@ use RichmondSunlight\VideoProcessor\Analysis\Bills\CropConfig;
  * Tells whether the OCR region of a frame looks different from an earlier one,
  * so OCR can be skipped while it doesn't.
  *
- * A bill number or name plate stays on screen for many seconds, and most other
- * frames show no plate at all, so most frames look like the one before. On the
+ * A bill number or chyron stays on screen for many seconds, and most other
+ * frames show no chyron at all, so most frames look like the one before. On the
  * fixture videos, OCR on only the changed frames ran on 11% of frames for bills
  * and 19% for speakers. The bill results were identical to OCRing every frame,
  * and every speaker was still found.
  *
  * Compare each frame with the last one actually OCRed, not with the frame just
- * before it: a plate fading in changes each frame only slightly, and comparing
+ * before it: a chyron fading in changes each frame only slightly, and comparing
  * with the last one read lets that add up until it counts.
  */
 class CropSignature

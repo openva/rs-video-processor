@@ -64,10 +64,10 @@ class CropSignatureTest extends TestCase
     }
 
     /**
-     * A dark plate across the crop with white text, drawn at twice GD's
-     * largest font so it fills the plate the way a real one does.
+     * A dark chyron across the crop with white text, drawn at twice GD's
+     * largest font so it fills the chyron the way a real one does.
      */
-    private function plate(string $text): callable
+    private function chyron(string $text): callable
     {
         return function ($image) use ($text) {
             $small = imagecreatetruecolor(50, 16);
@@ -79,17 +79,17 @@ class CropSignatureTest extends TestCase
 
     public function testAPlateAppearingIsAChange(): void
     {
-        $this->assertTrue($this->changed($this->frame(), $this->frame($this->plate('Smith'))));
+        $this->assertTrue($this->changed($this->frame(), $this->frame($this->chyron('Smith'))));
     }
 
-    public function testDifferentTextOnThePlateIsAChange(): void
+    public function testDifferentTextOnTheChyronIsAChange(): void
     {
-        $this->assertTrue($this->changed($this->frame($this->plate('Smith')), $this->frame($this->plate('Jones'))));
+        $this->assertTrue($this->changed($this->frame($this->chyron('Smith')), $this->frame($this->chyron('Jones'))));
     }
 
-    public function testTheSamePlateIsUnchanged(): void
+    public function testTheSameChyronIsUnchanged(): void
     {
-        $this->assertFalse($this->changed($this->frame($this->plate('Smith')), $this->frame($this->plate('Smith'))));
+        $this->assertFalse($this->changed($this->frame($this->chyron('Smith')), $this->frame($this->chyron('Smith'))));
     }
 
     public function testChangesOutsideTheCropAreIgnored(): void
@@ -99,7 +99,7 @@ class CropSignatureTest extends TestCase
     }
 
     /**
-     * A name plate fading in brightens every pixel a little at a time. Compared
+     * A chyron fading in brightens every pixel a little at a time. Compared
      * with the last frame actually read, rather than the one just before, the
      * change adds up until it counts.
      */

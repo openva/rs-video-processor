@@ -12,7 +12,7 @@ use RichmondSunlight\VideoProcessor\Resolution\SessionCalendar;
  * Finds video_index links that cannot be true, whatever the video shows:
  *
  *  - speaker_out_of_office: a speaker linked to someone who held no office on the video's date
- *    (a 2025 name plate taken for Glenn Davis, who left the House in 2024);
+ *    (a 2025 chyron taken for Glenn Davis, who left the House in 2024);
  *  - speaker_not_a_name: a speaker linked from text that names no one ("Public Testimony");
  *  - bill_out_of_play: a bill that a video that day can't show (SessionCalendar): another
  *    session's (reconvened sessions matched to 2019's bills) or one not yet introduced;
