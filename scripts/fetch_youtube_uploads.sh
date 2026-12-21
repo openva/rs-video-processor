@@ -2,8 +2,14 @@
 #
 # fetch_youtube_uploads.sh
 #
-# Downloads Senate YouTube videos listed in the upload manifest and uploads
-# them (plus auto-generated captions) to the S3 uploads/ staging area.
+# Downloads the YouTube videos listed in the upload manifest (the Senate's, and
+# since December 2026 the House's) and uploads them, with captions, to the S3
+# uploads/ staging area.
+#
+# Senate videos get YouTube's speech recognition ("en-orig"). House videos carry
+# the broadcast captions as subtitle tracks (two: "CC1", which rolls up letter
+# by letter, and "DTVCC1", in whole lines), so those are fetched too, and the
+# one in whole lines is preferred; "en-orig" is the fallback.
 #
 # The server's generate_upload_manifest.php writes the manifest on each
 # pipeline run; this script is run locally where YouTube downloads work
@@ -70,6 +76,7 @@ jq -c '.videos[]' "$MANIFEST_FILE" | while IFS= read -r entry; do
     youtube_url=$(echo "$entry" | jq -r '.youtube_url')
     title=$(echo "$entry"       | jq -r '.title')
     date=$(echo "$entry"        | jq -r '.date')
+    chamber=$(echo "$entry"     | jq -r '.chamber // "senate"')
 
     echo "[$date] $title"
     echo "  YouTube ID : $youtube_id"
@@ -84,6 +91,11 @@ jq -c '.videos[]' "$MANIFEST_FILE" | while IFS= read -r entry; do
     # "en-orig" is YouTube's speech recognition track. On these videos "en" is a
     # machine translation of it, which YouTube refuses with HTTP 429.
     caption_file="$TMPDIR_BASE/${youtube_id}.en-orig.vtt"
+    # Subtitle tracks are named "en-<id>" ("en-uYU-mmqFLq8"); "en-orig" is not one.
+    sub_args=(--write-auto-sub --sub-lang en-orig)
+    if [[ "$chamber" == "house" ]]; then
+        sub_args=(--write-subs --write-auto-sub --sub-lang 'en-orig,en-(?!orig).+')
+    fi
 
     # Download video + auto-generated captions via yt-dlp. Its errors are also
     # copied to $error_log, to tell why it failed; stdout stays on the terminal.
@@ -93,7 +105,7 @@ jq -c '.videos[]' "$MANIFEST_FILE" | while IFS= read -r entry; do
         { yt-dlp \
             -f "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best" \
             --merge-output-format mp4 \
-            --write-auto-sub --sub-lang en-orig --convert-subs vtt \
+            "${sub_args[@]}" --convert-subs vtt \
             --sleep-subtitles 5 --sleep-requests 1 \
             --cookies-from-browser "firefox:$HOME/Library/Application Support/Firefox/Profiles/4gctenat.default-release" \
             -o "$TMPDIR_BASE/${youtube_id}.%(ext)s" \
@@ -132,6 +144,24 @@ jq -c '.videos[]' "$MANIFEST_FILE" | while IFS= read -r entry; do
         fi
     fi
     rm -f "$error_log"
+
+    # The House's broadcast captions, when it has them: whole lines (no per-letter
+    # "<c>" timing) if there's such a track, else whichever there is.
+    if [[ "$chamber" == "house" ]]; then
+        broadcast=""
+        for track in "$TMPDIR_BASE/${youtube_id}".en-*.vtt; do
+            [[ -f "$track" && "$track" != "$caption_file" ]] || continue
+            if [[ -z "$broadcast" ]] || ! grep -q '<c>' "$track"; then
+                broadcast="$track"
+            fi
+        done
+        if [[ -n "$broadcast" ]]; then
+            for track in "$TMPDIR_BASE/${youtube_id}".en-*.vtt; do
+                [[ "$track" == "$broadcast" ]] || rm -f "$track"
+            done
+            caption_file="$broadcast"
+        fi
+    fi
 
     # A video without an "en-orig" track may still have "en" captions. Without any,
     # the server transcribes it with Whisper at OpenAI's expense, so don't upload

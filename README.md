@@ -26,7 +26,7 @@ Videos without a transcript are transcribed from 2020 on (`TranscriptJobQueue::T
 
 The worker stack mirrors the main `richmondsunlight.com` repo: PHP 8.x, Composer-managed dependencies (vendor dir lives under `includes/`), and the shared `Log`/`Database` helpers. Core modules:
 
-* **Scraper** (`bin/scrape.php`) — collects House/Senate metadata (floor + committee) from Granicus and YouTube, and persists JSON snapshots under `storage/scraper/`.
+* **Scraper** (`bin/scrape.php`) — collects House/Senate metadata (floor + committee) from the House's video site, Granicus and YouTube, and persists JSON snapshots under `storage/scraper/`.
 * **Sync + fetchers** (`bin/fetch_videos.php`, `bin/generate_screenshots.php`) — reconcile scraped data against the `files` table, download MP4s to S3, and create screenshot manifests for downstream analysis.
 * **Analysis workers** (`bin/generate_transcripts.php`, `bin/detect_bills.php`, `bin/detect_speakers.php`) — populate `video_transcript` and `video_index` by parsing captions, OCRing chyrons, and mapping speakers. Each script selects pending work directly from the database with `--limit=N`. Speaker detection uses AWS Transcribe for floor videos (House and Senate floor sessions) but skips diarization for committee videos due to cost constraints.
 * **Raw text resolution** (`bin/resolve_raw_text.php`) — resolves OCR-extracted text in `video_index` to database references using fuzzy matching for legislators and strict validation for bills. Runs after speaker/bill detection to link raw text entries to `people.id` and `bills.id`.
@@ -96,7 +96,7 @@ That script ensures the container is running, verifies dependencies, and launche
 
 ## Key CLI entry points
 
-* `bin/scrape.php` — gather fresh metadata from the public House/Senate sources (Granicus and YouTube).
+* `bin/scrape.php` — gather fresh metadata from the public House/Senate sources (the House's video site, Granicus and YouTube).
 * `bin/fetch_videos.php --limit=N` — download any missing videos to S3 (`video.richmondsunlight.com`), within the dates above.
 * `bin/generate_screenshots.php --limit=N` — generate screenshots for videos that need them.
 * `bin/generate_transcripts.php`, `bin/detect_bills.php`, `bin/detect_speakers.php`, `bin/detect_voices.php` — same `--limit=N` pattern for the other analysis stages.

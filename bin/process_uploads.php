@@ -8,13 +8,17 @@
  *   1. Matches it to a files record via the YouTube ID in the filename.
  *   2. Downloads it temporarily for ffprobe metadata extraction.
  *   3. Moves it to its final S3 path (e.g. senate/floor/20260223.mp4).
- *   4. Picks up a matching .en.vtt captions file if present.
+ *   4. Picks up a matching .en.vtt captions file if present, or else captions
+ *      kept in the video's metadata (some House videos from Sliq have them).
  *   5. Updates the files table (path, length, width, height, fps, webvtt).
- *   6. Deletes the originals from uploads/.
+ *   6. Indexes the speakers its metadata lists (House videos), as the download
+ *      stage does for videos it downloads.
+ *   7. Deletes the originals from uploads/.
  */
 
 declare(strict_types=1);
 
+use RichmondSunlight\VideoProcessor\Analysis\Metadata\MetadataIndexer;
 use RichmondSunlight\VideoProcessor\Fetcher\S3ClientFactory;
 use Aws\S3\Exception\S3Exception;
 use RichmondSunlight\VideoProcessor\Fetcher\CommitteeDirectory;
@@ -121,6 +125,13 @@ foreach ($mp4s as $object) {
             // No captions uploaded — that's fine
         }
 
+        // Captions scraped with the video (Sliq's, for House videos), as the
+        // download stage uses them.
+        $uploadedCaptions = $captionContents !== null;
+        if ($captionContents === null && is_string($cache['captions'] ?? null) && trim($cache['captions']) !== '') {
+            $captionContents = $cache['captions'];
+        }
+
         if ($captionContents !== null) {
             // Discard if the file doesn't look like a VTT (e.g. binary/corrupted download)
             if (!str_starts_with(ltrim($captionContents), 'WEBVTT')) {
@@ -153,9 +164,11 @@ foreach ($mp4s as $object) {
 
         $log->put("File #{$fileId} → {$finalKey}", 3);
 
+        (new MetadataIndexer($pdo))->index($fileId, $cache);
+
         // Remove from uploads/
         $s3Client->deleteObject(['Bucket' => $bucket, 'Key' => $uploadKey]);
-        if ($captionContents !== null) {
+        if ($uploadedCaptions) {
             $s3Client->deleteObject(['Bucket' => $bucket, 'Key' => $captionKey]);
         }
     } catch (S3Exception $e) {

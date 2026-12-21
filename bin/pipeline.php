@@ -6,11 +6,12 @@ declare(strict_types=1);
 use GuzzleHttp\Client;
 use RichmondSunlight\VideoProcessor\Bootstrap\AppBootstrap;
 use RichmondSunlight\VideoProcessor\Fetcher\CommitteeDirectory;
-use RichmondSunlight\VideoProcessor\Scraper\House\HouseScraper;
+use RichmondSunlight\VideoProcessor\Scraper\House\HouseVideoSiteScraper;
 use RichmondSunlight\VideoProcessor\Scraper\Http\GuzzleHttpClient;
 use RichmondSunlight\VideoProcessor\Scraper\Http\RateLimitedHttpClient;
 use RichmondSunlight\VideoProcessor\Scraper\Senate\SenateScraper;
 use RichmondSunlight\VideoProcessor\Scraper\Senate\SenateYouTubeScraper;
+use RichmondSunlight\VideoProcessor\Scraper\SourceScrapes;
 use RichmondSunlight\VideoProcessor\Sync\ExistingFilesRepository;
 use RichmondSunlight\VideoProcessor\Sync\MissingVideoFilter;
 use RichmondSunlight\VideoProcessor\Sync\VideoFilter;
@@ -67,15 +68,16 @@ $http = new RateLimitedHttpClient(
 );
 
 // Always scrape new records (limit to 50 per source since new videos are at the top)
-$houseScraper = new HouseScraper($http, logger: $logger, maxRecords: 50);
+// The House left Sliq for its own site in December 2026; see CLAUDE.md.
+$houseScraper = new HouseVideoSiteScraper($http, logger: $logger, maxRecords: 50);
 $senateScraper = new SenateScraper($http, logger: $logger, maxRecords: 50);
 $senateYouTubeScraper = new SenateYouTubeScraper($http, YOUTUBE_API_KEY ?? '', logger: $logger, maxRecords: 50);
-$newRecords = array_merge(
-    $houseScraper->scrape(),
-    $senateScraper->scrape(),
-    $senateYouTubeScraper->scrape()
-);
-$logger?->put(sprintf('Scraped %d new records from 3 sources', count($newRecords)), 3);
+$newRecords = (new SourceScrapes($logger))->gather([
+    'House' => $houseScraper,
+    'Senate' => $senateScraper,
+    'Senate YouTube' => $senateYouTubeScraper,
+]);
+$logger?->put(sprintf('Scraped %d new records', count($newRecords)), 3);
 
 // Load cached records if they exist
 $cachedRecords = [];

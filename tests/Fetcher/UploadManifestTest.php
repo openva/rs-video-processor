@@ -107,9 +107,50 @@ class UploadManifestTest extends TestCase
         $this->assertSame([$floor, $committeeNew, $committeeOld, $subcommittee], $this->listed());
     }
 
-    public function testLeavesOutTheHouseAndOtherSources(): void
+    /**
+     * The House's videos have been on YouTube since it left Sliq in December
+     * 2026: those scraped from its new site, and Sliq videos matched to their
+     * YouTube copies (SliqCopyFinder), which keep their Sliq source.
+     */
+    public function testListsTheHousesYouTubeVideos(): void
     {
-        $this->add('2026-02-10', 'committee', ['chamber' => 'house']);
+        $scraped = $this->add('2026-12-17', 'committee', [
+            'chamber' => 'house',
+            'video_index_cache' => json_encode([
+                'source' => 'house-youtube',
+                'event_type' => 'committee',
+                'youtube_id' => '0KsY-WYnDtk',
+                'video_url' => 'https://www.youtube.com/watch?v=0KsY-WYnDtk',
+                'youtube_url' => 'https://www.youtube.com/watch?v=0KsY-WYnDtk',
+            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
+        ]);
+        $matched = $this->add('2026-02-10', 'subcommittee', [
+            'chamber' => 'house',
+            'video_index_cache' => json_encode([
+                'source' => 'house',
+                'content_id' => 21360,
+                'event_type' => 'subcommittee',
+                'youtube_id' => '6-GbVdk1rZY',
+                'video_url' => 'https://www.youtube.com/watch?v=6-GbVdk1rZY',
+                'youtube_url' => 'https://www.youtube.com/watch?v=6-GbVdk1rZY',
+                'sliq_video_url' => 'https://sg001-harmony01.sliq.net/00304archives/2026/02/10/x.mp4',
+            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
+        ]);
+
+        $this->assertEqualsCanonicalizing([$scraped, $matched], $this->listed());
+    }
+
+    public function testLeavesOutVideosNotOnYouTube(): void
+    {
+        $this->add('2026-02-10', 'committee', [
+            'chamber' => 'house',
+            'path' => 'https://sg001-harmony01.sliq.net/00304archives/2026/02/10/x.mp4',
+            'video_index_cache' => json_encode([
+                'source' => 'house',
+                'event_type' => 'committee',
+                'video_url' => 'https://sg001-harmony01.sliq.net/00304archives/2026/02/10/x.mp4',
+            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
+        ]);
         $this->add('2026-02-10', 'committee', [
             'video_index_cache' => json_encode(['source' => 'senate', 'event_type' => 'committee'], JSON_PRETTY_PRINT),
         ]);
@@ -123,6 +164,7 @@ class UploadManifestTest extends TestCase
         $video = (new UploadManifest($this->pdo))->videos()[0];
 
         $this->assertSame($id, $video['file_id']);
+        $this->assertSame('senate', $video['chamber']);
         $this->assertSame('Senate Agriculture', $video['title']);
         $this->assertSame('2026-02-10', $video['date']);
         $this->assertSame('committee', $video['event_type']);

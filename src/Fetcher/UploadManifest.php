@@ -5,9 +5,10 @@ namespace RichmondSunlight\VideoProcessor\Fetcher;
 use PDO;
 
 /**
- * The Senate's YouTube videos still without a copy of our own, for
+ * The YouTube videos still without a copy of our own, for
  * scripts/fetch_youtube_uploads.sh to download and stage by hand
- * (bin/generate_upload_manifest.php publishes them).
+ * (bin/generate_upload_manifest.php publishes them): the Senate's, and since
+ * the House left Sliq in December 2026, the House's.
  */
 class UploadManifest
 {
@@ -24,20 +25,19 @@ class UploadManifest
      * out here, and so were never downloaded, screenshotted or read for bills
      * and speakers.
      *
-     * @return list<array{file_id:int, youtube_id:string, youtube_url:string, title:string, date:string, event_type:string}>
+     * @return list<array{file_id:int, chamber:string, youtube_id:string, youtube_url:string, title:string, date:string, event_type:string}>
      */
     public function videos(): array
     {
         $stmt = $this->pdo->query("
-            SELECT id, title, date, video_index_cache
+            SELECT id, chamber, title, date, video_index_cache
             FROM files
-            WHERE chamber = 'senate'
-              AND (path IS NULL OR path = '' OR (
+            WHERE (path IS NULL OR path = '' OR (
                     path NOT LIKE 'https://video.richmondsunlight.com/%'
                     AND path NOT LIKE 'https://archive.org/%'
               ))
               AND video_index_cache IS NOT NULL
-              AND video_index_cache LIKE '%senate-youtube%'
+              AND video_index_cache LIKE '%\"youtube_id\": \"%'
               AND (date >= '" . VideoDownloadQueue::COMMITTEES_FROM . "'
                    OR (date >= '" . VideoDownloadQueue::FLOOR_FROM . "' AND video_index_cache LIKE '%\"event_type\": \"floor\"%'))
             ORDER BY date DESC
@@ -56,6 +56,7 @@ class UploadManifest
             }
             $videos[] = [
                 'file_id' => (int) $row['id'],
+                'chamber' => (string) $row['chamber'],
                 'youtube_id' => (string) $youtubeId,
                 'youtube_url' => (string) $youtubeUrl,
                 'title' => (string) $row['title'],

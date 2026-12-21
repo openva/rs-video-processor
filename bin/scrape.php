@@ -5,7 +5,7 @@ declare(strict_types=1);
 
 use GuzzleHttp\Client;
 use RichmondSunlight\VideoProcessor\Scraper\FilesystemMetadataWriter;
-use RichmondSunlight\VideoProcessor\Scraper\House\HouseScraper;
+use RichmondSunlight\VideoProcessor\Scraper\House\HouseVideoSiteScraper;
 use RichmondSunlight\VideoProcessor\Scraper\Http\GuzzleHttpClient;
 use RichmondSunlight\VideoProcessor\Scraper\Http\RateLimitedHttpClient;
 use RichmondSunlight\VideoProcessor\Scraper\Senate\SenateScraper;
@@ -44,7 +44,7 @@ if ($maxRecords !== false && $maxRecords !== '') {
     }
 }
 
-$house = new HouseScraper($http, maxRecords: $maxRecords);
+$house = new HouseVideoSiteScraper($http, maxRecords: $maxRecords ?? 500);
 $senateGranicus = new SenateScraper($http, maxRecords: $maxRecords);
 $senateYouTube = new SenateYouTubeScraper($http, YOUTUBE_API_KEY ?? '', maxRecords: $maxRecords);
 $writer = new FilesystemMetadataWriter(__DIR__ . '/../storage/scraper');
