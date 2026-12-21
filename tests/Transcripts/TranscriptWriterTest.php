@@ -221,6 +221,18 @@ class TranscriptWriterTest extends TestCase
         $this->assertSame($long, $full, 'The full text is kept in files.transcript.');
     }
 
+    /** A mis-heard vote tally is corrected everywhere the transcript is kept. */
+    public function testCorrectsAMisheardVoteTally(): void
+    {
+        $pdo = $this->databaseWithPath('https://example.com/video.mp4');
+        (new TranscriptWriter($pdo))->write(1, [['start' => 1.0, 'end' => 2.0, 'text' => 'Eyes 10 knows five.']]);
+
+        $this->assertSame('Ayes 10, nos 5.', $pdo->query('SELECT text FROM video_transcript')->fetchColumn());
+        $file = $pdo->query('SELECT transcript, webvtt FROM files WHERE id = 1')->fetch(PDO::FETCH_ASSOC);
+        $this->assertSame('Ayes 10, nos 5.', $file['transcript']);
+        $this->assertStringContainsString("\nAyes 10, nos 5.\n", $file['webvtt']);
+    }
+
     private function databaseWithPath(string $path): PDO
     {
         $pdo = new PDO('sqlite::memory:');

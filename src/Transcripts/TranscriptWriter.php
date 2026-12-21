@@ -43,7 +43,7 @@ class TranscriptWriter
             return;
         }
         foreach ($segments as $i => $segment) {
-            $segments[$i]['text'] = self::sanitizeForUtf8mb3($segment['text']);
+            $segments[$i]['text'] = VoteTally::fix(self::sanitizeForUtf8mb3($segment['text']));
         }
         $now = new DateTimeImmutable('now');
         $this->pdo->beginTransaction();
