@@ -40,11 +40,11 @@ class SliqCopyFinderTest extends TestCase
      * A House video as imported from Sliq. Its file name ends with its length in
      * seconds, the meeting's content ID and a room number.
      */
-    private function sliqVideo(string $title, int $seconds, array $extra = []): int
+    private function sliqVideo(string $title, int $seconds, array $extra = [], array $cacheExtra = []): int
     {
         $url = 'https://sg001-harmony01.sliq.net/00304archives/2026/02/10/'
             . rawurlencode($title) . '_2026-02-10-07.17.58_' . $seconds . '_21360_12.mp4';
-        $cache = ['source' => 'house', 'chamber' => 'house', 'content_id' => 21360, 'title' => $title, 'video_url' => $url];
+        $cache = $cacheExtra + ['source' => 'house', 'chamber' => 'house', 'content_id' => 21360, 'title' => $title, 'video_url' => $url];
         $row = $extra + [
             'chamber' => 'house',
             'date' => '2026-02-10',
@@ -199,5 +199,111 @@ class SliqCopyFinderTest extends TestCase
 
         $this->expectException(\InvalidArgumentException::class);
         $this->finder->apply($this->findings()[$id]);
+    }
+
+    // --- videos whose copy is another meeting's (find_mismatched_copies.php) ---
+
+    /**
+     * A video downloaded from Sliq before October 2026 whose archived copy is another
+     * meeting's. files.length is the wrong copy's; the Sliq listing's length is the meeting's.
+     */
+    private function wrongCopy(string $title, int $seconds, int $copySeconds): int
+    {
+        return $this->sliqVideo(
+            $title,
+            $seconds,
+            [
+                'path' => 'https://archive.org/download/rs-house-20260210-house-session/ia_video_x.mp4',
+                'length' => gmdate('H:i:s', $copySeconds),
+            ],
+            ['duration_seconds' => $seconds]
+        );
+    }
+
+    /** @return array<int,array<string,mixed>> */
+    private function findingsWith(array $wrongCopies): array
+    {
+        $byId = [];
+        foreach ($this->finder->find($wrongCopies) as $finding) {
+            $byId[$finding['file_id']] = $finding;
+        }
+        return $byId;
+    }
+
+    public function testAWrongCopyIsMatchedByTheSourcesLength(): void
+    {
+        $id = $this->wrongCopy('Health Professions Subcommittee', 4165, 8511);
+
+        $finding = $this->findingsWith([$id])[$id];
+
+        $this->assertSame('matched', $finding['status']);
+        $this->assertSame('6-GbVdk1rZY', $finding['youtube_id']);
+        $this->assertTrue($finding['wrong_copy']);
+    }
+
+    public function testAWrongCopyIsLookedAtOnlyWhenNamed(): void
+    {
+        $this->wrongCopy('Health Professions Subcommittee', 4165, 8511);
+
+        $this->assertSame([], $this->finder->find());
+    }
+
+    /** Without the listing's length there is only the wrong copy's, which would find the wrong meeting. */
+    public function testAWrongCopyWithoutTheSourcesLengthIsUnmatched(): void
+    {
+        $id = $this->sliqVideo('Health Professions Subcommittee', 4165, [
+            'path' => 'https://archive.org/download/rs-house-20260210-house-session/ia_video_x.mp4',
+            'length' => gmdate('H:i:s', 8511),
+        ], ['video_url' => 'https://sg001-harmony01.sliq.net/00304archives/2026/02/10/Health.mp4']);
+
+        $finding = $this->findingsWith([$id])[$id];
+
+        $this->assertSame('none', $finding['status']);
+        $this->assertStringContainsString('length is unknown', $finding['reason']);
+    }
+
+    /** Named videos with another source can be requeued instead (find_mismatched_copies.php). */
+    public function testANamedVideoNotFromSliqIsNotLookedAt(): void
+    {
+        $id = $this->wrongCopy('Health Professions Subcommittee', 4165, 8511);
+        $this->pdo->exec("UPDATE files SET video_index_cache = REPLACE(video_index_cache, 'sg001-harmony01.sliq.net', 'example.com') WHERE id = $id");
+
+        $this->assertSame([], $this->finder->find([$id]));
+    }
+
+    /**
+     * Its screenshots, bills, speakers and transcript came from the other meeting's
+     * recording: they are discarded, so that it goes through the pipeline again once
+     * fetch_youtube_uploads.sh has copied the right one.
+     */
+    public function testApplyingAWrongCopyMatchDiscardsWhatWasReadFromIt(): void
+    {
+        $id = $this->wrongCopy('Health Professions Subcommittee', 4165, 8511);
+        $this->pdo->exec("UPDATE files SET capture_directory = '/house/floor/20260210/', capture_rate = 30, webvtt = 'WEBVTT', transcript = 'x' WHERE id = $id");
+        $this->pdo->exec("INSERT INTO video_index (file_id, time, raw_text, type, ignored) VALUES ($id, '00:01:00', 'HB 1', 'bill', 'n')");
+        $this->pdo->exec("INSERT INTO video_transcript (file_id, text, time_start, time_end, new_speaker, date_created) VALUES ($id, 'x', '00:00:01', '00:00:02', 'n', '2026-02-10')");
+
+        $this->finder->apply($this->findingsWith([$id])[$id]);
+
+        $row = $this->pdo->query("SELECT path, capture_directory, capture_rate, webvtt, transcript FROM files WHERE id = $id")->fetch(PDO::FETCH_ASSOC);
+        $this->assertSame(
+            ['path' => 'https://www.youtube.com/watch?v=6-GbVdk1rZY', 'capture_directory' => null, 'capture_rate' => null, 'webvtt' => null, 'transcript' => null],
+            $row
+        );
+        $this->assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM video_index WHERE file_id = $id")->fetchColumn());
+        $this->assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM video_transcript WHERE file_id = $id")->fetchColumn());
+        $cache = json_decode((string) $this->pdo->query("SELECT video_index_cache FROM files WHERE id = $id")->fetchColumn(), true);
+        $this->assertStringContainsString('sliq.net', $cache['sliq_video_url']);
+    }
+
+    /** A video never downloaded has nothing to discard, and keeps what it has. */
+    public function testApplyingAnUndownloadedMatchKeepsItsIndex(): void
+    {
+        $id = $this->sliqVideo('Health Professions Subcommittee', 4165);
+        $this->pdo->exec("INSERT INTO video_index (file_id, time, raw_text, type, ignored) VALUES ($id, '00:01:00', 'Delegate Cole', 'legislator', 'n')");
+
+        $this->finder->apply($this->findings()[$id]);
+
+        $this->assertSame(1, (int) $this->pdo->query("SELECT COUNT(*) FROM video_index WHERE file_id = $id")->fetchColumn());
     }
 }

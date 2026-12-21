@@ -10,9 +10,16 @@
  * Without --apply it changes nothing: it lists each video, the copy it would
  * use, and why. Videos it can't match with confidence are only listed.
  *
+ * --wrong-copies takes House videos that were downloaded from Sliq but whose
+ * copy is another meeting's (bin/find_mismatched_copies.php lists them; they
+ * can't be requeued, since Sliq is gone). They are matched by the length in
+ * Sliq's listing, and applying a match also discards their screenshots, bills,
+ * speakers and transcript, which came from the other meeting.
+ *
  * Usage:
  *   php bin/match_sliq_copies.php           # list the matches
  *   php bin/match_sliq_copies.php --apply   # and apply them
+ *   php bin/match_sliq_copies.php --wrong-copies=18899,18898 [--apply]
  */
 
 declare(strict_types=1);
@@ -24,7 +31,9 @@ use RichmondSunlight\VideoProcessor\Scraper\Http\GuzzleHttpClient;
 use RichmondSunlight\VideoProcessor\Scraper\Http\RateLimitedHttpClient;
 
 $app = require __DIR__ . '/bootstrap.php';
-$apply = in_array('--apply', $argv, true);
+$options = getopt('', ['apply', 'wrong-copies:']);
+$apply = isset($options['apply']);
+$wrongCopies = array_values(array_filter(array_map('intval', explode(',', (string) ($options['wrong-copies'] ?? '')))));
 
 $http = new RateLimitedHttpClient(new GuzzleHttpClient(new Client([
     'timeout' => 60,
@@ -34,11 +43,12 @@ $http = new RateLimitedHttpClient(new GuzzleHttpClient(new Client([
 $finder = new SliqCopyFinder($app->pdo, new HouseVideoSiteScraper($http));
 
 $counts = ['matched' => 0, 'ambiguous' => 0, 'none' => 0];
-foreach ($finder->find() as $finding) {
+foreach ($finder->find($wrongCopies) as $finding) {
     $counts[$finding['status']]++;
     printf(
-        "#%d %s %s: %s%s (%s)\n",
+        "#%d%s %s %s: %s%s (%s)\n",
         $finding['file_id'],
+        $finding['wrong_copy'] ? ' (wrong copy)' : '',
         $finding['date'],
         $finding['title'],
         $finding['status'],

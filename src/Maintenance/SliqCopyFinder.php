@@ -29,20 +29,30 @@ class SliqCopyFinder
     }
 
     /**
-     * @return list<array{file_id:int,date:string,title:string,status:string,youtube_id:?string,youtube_title:?string,reason:string}>
+     * @param list<int> $wrongCopies House videos downloaded from Sliq whose copy is another
+     *        meeting's (bin/find_mismatched_copies.php), to be matched too
+     * @return list<array{file_id:int,date:string,title:string,status:string,youtube_id:?string,youtube_title:?string,reason:string,wrong_copy:bool}>
      *   status is 'matched', 'ambiguous' or 'none'
      */
-    public function find(): array
+    public function find(array $wrongCopies = []): array
     {
+        $wrongCopies = array_values(array_unique(array_map('intval', $wrongCopies)));
+        $named = $wrongCopies === [] ? '' : ' OR id IN (' . implode(',', $wrongCopies) . ')';
         $rows = $this->pdo->query(
-            "SELECT id, date, title, length, video_index_cache FROM files
-             WHERE chamber = 'house' AND path LIKE '%sliq.net%' AND (html IS NULL OR html = '')
+            "SELECT id, date, title, length, path, video_index_cache FROM files
+             WHERE chamber = 'house'
+               AND ((path LIKE '%sliq.net%' AND (html IS NULL OR html = ''))$named)
              ORDER BY date, id"
         )->fetchAll(PDO::FETCH_ASSOC);
 
         $days = [];
         $findings = [];
         foreach ($rows as $row) {
+            $row['wrong_copy'] = !str_contains((string) $row['path'], 'sliq.net');
+            // Only Sliq's videos: one with a source that still answers can simply be requeued.
+            if ($row['wrong_copy'] && !self::fromSliq($row)) {
+                continue;
+            }
             $date = (string) $row['date'];
             if (!array_key_exists($date, $days)) {
                 try {
@@ -70,9 +80,12 @@ class SliqCopyFinder
 
     /**
      * Point a matched video at its YouTube copy, keeping everything else in its
-     * metadata (the Sliq speakers and their times, for one).
+     * metadata (the Sliq speakers and their times, for one). A wrong copy's
+     * screenshots, bills, speakers and transcript, read from another meeting's
+     * recording, are discarded (VideoRequeuer), so it goes through the pipeline
+     * again once fetch_youtube_uploads.sh has copied the right one.
      *
-     * @param array{file_id:int,status:string,youtube_id:?string} $finding one of find()'s
+     * @param array{file_id:int,status:string,youtube_id:?string,wrong_copy?:bool} $finding one of find()'s
      */
     public function apply(array $finding): void
     {
@@ -106,6 +119,9 @@ class SliqCopyFinder
             if (!(new VideoSourceRegistry($this->pdo))->register($finding['file_id'], HouseVideoSiteScraper::SOURCE, $id)) {
                 throw new \RuntimeException(sprintf('YouTube video %s already belongs to another video.', $id));
             }
+            if ($finding['wrong_copy'] ?? false) {
+                (new VideoRequeuer($this->pdo))->requeue($finding['file_id']);
+            }
             $this->pdo->commit();
         } catch (\Throwable $e) {
             $this->pdo->rollBack();
@@ -124,6 +140,7 @@ class SliqCopyFinder
         $cache = is_array($cache) ? $cache : [];
         $title = (string) ($cache['title'] ?? $cache['committee_name'] ?? $row['title']);
         $finding = [
+            'wrong_copy' => (bool) $row['wrong_copy'],
             'file_id' => (int) $row['id'],
             'date' => (string) $row['date'],
             'title' => $title,
@@ -137,7 +154,7 @@ class SliqCopyFinder
             $finding['reason'] = 'the House site could not list the day: ' . $meetings;
             return $finding;
         }
-        $seconds = self::seconds($row, $cache);
+        $seconds = self::seconds($row, $cache, !$row['wrong_copy']);
         if ($seconds === null) {
             $finding['reason'] = 'its length is unknown';
             return $finding;
@@ -173,12 +190,13 @@ class SliqCopyFinder
 
     /**
      * The recording's length: from Sliq's listing, else its file name (which
-     * ends "_<seconds>_<content ID>_<room>.mp4"), else files.length.
+     * ends "_<seconds>_<content ID>_<room>.mp4"), else files.length, which for
+     * a wrong copy is the other meeting's and so is not used.
      *
      * @param array<string,mixed> $row
      * @param array<string,mixed> $cache
      */
-    private static function seconds(array $row, array $cache): ?int
+    private static function seconds(array $row, array $cache, bool $useFileLength): ?int
     {
         if (is_numeric($cache['duration_seconds'] ?? null) && (int) $cache['duration_seconds'] > 0) {
             return (int) $cache['duration_seconds'];
@@ -186,10 +204,18 @@ class SliqCopyFinder
         if (preg_match('/_(\d+)_\d+_\d+\.mp4$/', (string) ($cache['video_url'] ?? ''), $m)) {
             return (int) $m[1];
         }
-        if (preg_match('/^(\d+):(\d{2}):(\d{2})$/', (string) ($row['length'] ?? ''), $m)) {
+        if ($useFileLength && preg_match('/^(\d+):(\d{2}):(\d{2})$/', (string) ($row['length'] ?? ''), $m)) {
             return (int) $m[1] * 3600 + (int) $m[2] * 60 + (int) $m[3];
         }
         return null;
+    }
+
+    /** @param array<string,mixed> $row */
+    private static function fromSliq(array $row): bool
+    {
+        $cache = json_decode((string) $row['video_index_cache'], true);
+        $url = is_array($cache) ? (string) ($cache['video_url'] ?? '') : '';
+        return str_contains((string) parse_url($url, PHP_URL_HOST), 'sliq.net');
     }
 
     private static function sameTitle(string $a, string $b): bool

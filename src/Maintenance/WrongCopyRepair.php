@@ -61,6 +61,12 @@ class WrongCopyRepair
         if (!is_string($url) || $url === '') {
             return ['action' => 'check', 'reason' => $reason . '; there is no source URL to download it from again'];
         }
+        // Sliq has answered nothing since December 2026: a requeue would leave the video
+        // with no copy. Its House YouTube copy has to be found instead.
+        if (str_contains((string) parse_url($url, PHP_URL_HOST), 'sliq.net')) {
+            return ['action' => 'check', 'reason' => $reason . '; its source is Sliq, which is gone: '
+                . 'php bin/match_sliq_copies.php --wrong-copies=<IDs> finds its YouTube copy'];
+        }
         $eventType = is_string($cache['event_type'] ?? null) ? $cache['event_type'] : null;
         if (!VideoDownloadQueue::wants((string) $file['date'], $eventType)) {
             return ['action' => 'check', 'reason' => $reason . '; videos of its kind and year are not downloaded, so a requeue would leave it with no copy'];

@@ -47,25 +47,21 @@ class VideoRequeuer
     }
 
     /**
+     * Inside a transaction already begun, it becomes part of that one.
+     *
      * @return string the source URL the video will be downloaded from again
      */
     public function requeue(int $fileId): string
     {
         $url = $this->sourceUrl($fileId);
 
+        if ($this->pdo->inTransaction()) {
+            $this->reset($fileId, $url);
+            return $url;
+        }
         $this->pdo->beginTransaction();
         try {
-            $this->pdo->prepare(
-                'UPDATE files
-                 SET path = :path, capture_directory = NULL, capture_rate = NULL, transcript = NULL, webvtt = NULL,
-                     caption_offset = NULL, caption_alignment = NULL
-                 WHERE id = :id'
-            )->execute([':path' => $url, ':id' => $fileId]);
-
-            foreach (['video_index', 'video_transcript', 'video_jobs'] as $table) {
-                $this->pdo->prepare("DELETE FROM {$table} WHERE file_id = :id")->execute([':id' => $fileId]);
-            }
-
+            $this->reset($fileId, $url);
             $this->pdo->commit();
         } catch (\Throwable $e) {
             $this->pdo->rollBack();
@@ -73,5 +69,19 @@ class VideoRequeuer
         }
 
         return $url;
+    }
+
+    private function reset(int $fileId, string $url): void
+    {
+        $this->pdo->prepare(
+            'UPDATE files
+             SET path = :path, capture_directory = NULL, capture_rate = NULL, transcript = NULL, webvtt = NULL,
+                 caption_offset = NULL, caption_alignment = NULL
+             WHERE id = :id'
+        )->execute([':path' => $url, ':id' => $fileId]);
+
+        foreach (['video_index', 'video_transcript', 'video_jobs'] as $table) {
+            $this->pdo->prepare("DELETE FROM {$table} WHERE file_id = :id")->execute([':id' => $fileId]);
+        }
     }
 }

@@ -26,7 +26,7 @@ class WrongCopyRepairTest extends TestCase
                 'source' => 'house',
                 'event_type' => 'subcommittee',
                 'duration_seconds' => 3900,
-                'video_url' => 'https://sg001-harmony01.sliq.net/00304archives/2026/02/02/Finance.mp4',
+                'video_url' => 'https://archive-video.granicus.com/virginia-house/Finance.mp4',
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
         ];
     }
@@ -113,7 +113,7 @@ class WrongCopyRepairTest extends TestCase
 
         $this->assertSame('requeue', $decision['action']);
         $this->assertStringContainsString("#14924's", $decision['reason']);
-        $this->assertStringContainsString('sliq.net', $decision['reason']);
+        $this->assertStringContainsString('granicus.com', $decision['reason']);
     }
 
     public function testOnlyListsACopiedIndexWithNoSourceToDownloadAgain(): void
@@ -127,6 +127,29 @@ class WrongCopyRepairTest extends TestCase
     public function testOnlyListsACopiedIndexFromBeforeTheYearsDownloaded(): void
     {
         $file = $this->file(['event_type' => 'committee', 'source' => 'senate'], ['date' => '2020-01-09']);
+
+        $this->assertSame('check', (new WrongCopyRepair())->decideCopiedIndex($file, 'copied')['action']);
+    }
+
+    // --- Sliq, which has answered nothing since December 2026 ---
+
+    /**
+     * A requeue points the video at its source again, and Sliq's video server no longer
+     * answers: the video would be left with nothing to play.
+     */
+    public function testOnlyListsACopyWhoseSourceIsSliq(): void
+    {
+        $file = $this->file(['video_url' => 'https://sg001-harmony01.sliq.net/00304archives/2026/02/02/Finance.mp4']);
+
+        $decision = $this->decide($file, 6298.41);
+
+        $this->assertSame('check', $decision['action']);
+        $this->assertStringContainsString('match_sliq_copies.php --wrong-copies', $decision['reason']);
+    }
+
+    public function testOnlyListsACopiedIndexWhoseSourceIsSliq(): void
+    {
+        $file = $this->file(['video_url' => 'https://sg001-harmony01.sliq.net/00304archives/2026/02/02/Finance.mp4']);
 
         $this->assertSame('check', (new WrongCopyRepair())->decideCopiedIndex($file, 'copied')['action']);
     }
