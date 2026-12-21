@@ -172,8 +172,16 @@ class BillDetectionProcessorTest extends TestCase
         $pdo = new PDO('sqlite::memory:');
         $pdo->exec('CREATE TABLE video_index (id INTEGER PRIMARY KEY AUTOINCREMENT, file_id INTEGER, time TEXT,
             screenshot TEXT, raw_text TEXT, type TEXT, linked_id INTEGER, ignored TEXT, date_created TEXT)');
-        $processor = new BillDetectionProcessor($loader, $fetcher, new BillTextExtractor($ocr), new BillParser(),
-            new BillResultWriter($pdo), new ChamberConfig(), new AgendaExtractor(), null);
+        $processor = new BillDetectionProcessor(
+            $loader,
+            $fetcher,
+            new BillTextExtractor($ocr),
+            new BillParser(),
+            new BillResultWriter($pdo),
+            new ChamberConfig(),
+            new AgendaExtractor(),
+            null
+        );
 
         $metadata = ['agenda' => [['text' => 'HB 746', 'start_time' => '00:01:30']]];
         $job = new BillDetectionJob(1, 'house', null, 'committee', 'https://video.richmondsunlight.com/house/committee/x/', 'https://video.richmondsunlight.com/house/committee/x/manifest.json', $metadata, '2026-02-10');
