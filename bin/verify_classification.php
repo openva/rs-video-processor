@@ -37,10 +37,11 @@ $mode = isset($options['enqueue']) ? 'enqueue' : 'worker';
 $queue = new ClassificationVerificationJobQueue($pdo);
 $mapper = new ClassificationVerificationPayloadMapper();
 
+$s3Client = S3ClientFactory::create(AWS_ACCESS_KEY, AWS_SECRET_KEY, AWS_REGION);
 $processor = new ClassificationVerificationProcessor(
-    new ScreenshotManifestLoader(),
-    // Frames are read straight from the bucket, not through Cloudflare.
-    new ScreenshotFetcher(null, null, [2, 5], S3ClientFactory::create(AWS_ACCESS_KEY, AWS_SECRET_KEY, AWS_REGION)),
+    // Manifests and frames are read straight from the bucket, not through Cloudflare.
+    new ScreenshotManifestLoader(null, $s3Client),
+    new ScreenshotFetcher(null, null, [2, 5], $s3Client),
     new FrameClassifier(new TesseractOcrEngine()),
     new ClassificationCorrectionWriter($pdo),
     new CommitteeDirectory($pdo),

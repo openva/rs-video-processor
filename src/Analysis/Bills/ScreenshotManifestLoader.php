@@ -2,14 +2,24 @@
 
 namespace RichmondSunlight\VideoProcessor\Analysis\Bills;
 
+use Aws\S3\S3Client;
 use GuzzleHttp\Client;
+use RichmondSunlight\VideoProcessor\Fetcher\BucketReader;
 use RuntimeException;
 
 class ScreenshotManifestLoader
 {
+    private const BUCKET = 'video.richmondsunlight.com';
+
     private Client $http;
 
-    public function __construct(?Client $http = null)
+    /**
+     * @param S3Client|null $s3 read manifests straight from the bucket rather
+     *        than over HTTPS through Cloudflare, which from December 2026
+     *        answered 403 to every .json there, and through CloudFront, which
+     *        bills for every byte. HTTPS is tried only if S3 fails.
+     */
+    public function __construct(?Client $http = null, private ?S3Client $s3 = null, private string $bucket = self::BUCKET)
     {
         $this->http = $http ?? new Client(['timeout' => 120]);
     }
@@ -21,7 +31,7 @@ class ScreenshotManifestLoader
     {
         if (str_starts_with($manifestUrl, 'file://')) {
             $contents = file_get_contents(substr($manifestUrl, 7));
-        } else {
+        } elseif (($contents = $this->fromS3($this->normalizeUrl($manifestUrl))) === null) {
             $url = $this->normalizeUrl($manifestUrl);
             $response = $this->http->get($url);
             if ($response->getStatusCode() >= 400) {
@@ -43,6 +53,20 @@ class ScreenshotManifestLoader
             ];
         }
         return $manifest;
+    }
+
+    /** The manifest's contents from the bucket, or null to try HTTPS instead. */
+    private function fromS3(string $url): ?string
+    {
+        $key = $this->s3 !== null ? BucketReader::keyOf($url) : null;
+        if ($key === null) {
+            return null;
+        }
+        try {
+            return (string) $this->s3->getObject(['Bucket' => $this->bucket, 'Key' => $key])['Body'];
+        } catch (\Aws\Exception\AwsException) {
+            return null;
+        }
     }
 
     private function normalizeUrl(string $url): string

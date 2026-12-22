@@ -196,7 +196,7 @@ if ($processBills) {
         echo "  ERROR: No manifest URL available\n";
     } else {
         $processor = new BillDetectionProcessor(
-            new ScreenshotManifestLoader(),
+            new ScreenshotManifestLoader(null, $s3Client),
             new ScreenshotFetcher(null, null, [2, 5], $s3Client),
             new BillTextExtractor(new TesseractOcrEngine()),
             new BillParser(),
@@ -241,7 +241,7 @@ if ($processSpeakers) {
             new SpeakerMetadataExtractor(),
             new StubDiarizer(), // Don't run expensive diarization for manual processing
             new OcrSpeakerExtractor(
-                new ScreenshotManifestLoader(),
+                new ScreenshotManifestLoader(null, $s3Client),
                 new ScreenshotFetcher(null, null, [2, 5], $s3Client),
                 new SpeakerTextExtractor(new TesseractOcrEngine()),
                 new SpeakerNameParser(),

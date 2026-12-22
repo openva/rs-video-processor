@@ -45,7 +45,7 @@ $frameStep = is_numeric($frameStep) ? max(1, (int) $frameStep) : 2;
 $s3Client = S3ClientFactory::create(AWS_ACCESS_KEY, AWS_SECRET_KEY, AWS_REGION);
 
 $processor = new BillDetectionProcessor(
-    new ScreenshotManifestLoader(),
+    new ScreenshotManifestLoader(null, $s3Client),
     new ScreenshotFetcher(null, null, [2, 5], $s3Client),
     new BillTextExtractor(new TesseractOcrEngine()),
     new BillParser(),

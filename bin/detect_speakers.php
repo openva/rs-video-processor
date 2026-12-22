@@ -68,7 +68,7 @@ $diarizer = new AwsTranscribeDiarizer($transcribeClient, $s3Client, 'video.richm
     new BucketReader($s3Client, 'video.richmondsunlight.com', $log)
 ));
 $ocrExtractor = new OcrSpeakerExtractor(
-    new ScreenshotManifestLoader(),
+    new ScreenshotManifestLoader(null, $s3Client),
     // Frames are read straight from the bucket, not through Cloudflare.
     new ScreenshotFetcher(null, null, [2, 5], $s3Client),
     new SpeakerTextExtractor(new SpeakerNameOcrEngine()),
