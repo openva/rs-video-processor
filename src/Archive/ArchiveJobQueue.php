@@ -5,6 +5,7 @@ namespace RichmondSunlight\VideoProcessor\Archive;
 use PDO;
 use RichmondSunlight\VideoProcessor\Jobs\JobLedger;
 use RichmondSunlight\VideoProcessor\Jobs\ProcessingPriority;
+use RichmondSunlight\VideoProcessor\Transcripts\TranscriptJobQueue;
 
 class ArchiveJobQueue
 {
@@ -51,6 +52,9 @@ class ArchiveJobQueue
     public const NOT_WAITING = 'not_waiting';
 
     /**
+     * Videos in the transcript backlog (TranscriptJobQueue::inBacklogSql()) are
+     * handed out first: the Mac transcribes them only from archive.org.
+     *
      * @param string|null $which WAITING, NOT_WAITING, or null for both. A
      *        waiting job is handed out only once its time to be checked again
      *        has come; checking it is one question to the archive, while an
@@ -74,7 +78,8 @@ class ArchiveJobQueue
             FROM files f
             LEFT JOIN committees c ON f.committee_id = c.id
             WHERE ' . $where . '
-            ORDER BY ' . ProcessingPriority::orderSql() . ', f.date DESC
+            ORDER BY CASE WHEN ' . TranscriptJobQueue::inBacklogSql() . ' THEN 0 ELSE 1 END,
+                ' . ProcessingPriority::orderSql() . ', f.date DESC
             LIMIT :limit';
 
         $driver = $this->pdo->getAttribute(\PDO::ATTR_DRIVER_NAME);

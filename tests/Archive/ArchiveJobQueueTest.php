@@ -121,6 +121,33 @@ class ArchiveJobQueueTest extends TestCase
         $this->assertSame([3], $ids((new ArchiveJobQueue($pdo))->fetch(10, ArchiveJobQueue::NOT_WAITING)));
     }
 
+    /**
+     * Old videos without captions or a transcript are transcribed on the Mac
+     * from archive.org, so they are archived ahead of everything else: until
+     * they are, scripts/transcribe_backlog.sh has nothing to do.
+     */
+    public function testArchivesTheTranscriptBacklogFirst(): void
+    {
+        $pdo = $this->createTestDatabase();
+        $insert = $pdo->prepare('INSERT INTO files (id,chamber,title,date,path,webvtt,capture_directory,date_created) VALUES (?,?,?,?,?,?,?,?)');
+        // A new floor session, which would otherwise come first.
+        $insert->execute([1, 'house', 'House Session', '2026-12-01', 'https://video.richmondsunlight.com/house/floor/20261201-1.mp4', null, '/house/floor/20261201-1/', '2026-12-01']);
+        // In the backlog: 2021, no captions, no transcript.
+        $insert->execute([2, 'senate', 'Senate Finance', '2021-02-01', 'https://video.richmondsunlight.com/senate/finance/20210201-2.mp4', null, '/senate/finance/20210201-2/', '2021-02-01']);
+        // 2021 too, but captioned: OpenAI only checks its timing.
+        $insert->execute([3, 'senate', 'Senate Session', '2021-02-02', 'https://video.richmondsunlight.com/senate/floor/20210202-3.mp4', 'WEBVTT', '/senate/floor/20210202-3/', '2021-02-02']);
+        // 2021 and uncaptioned, but already transcribed.
+        $insert->execute([4, 'senate', 'Senate Session', '2021-02-03', 'https://video.richmondsunlight.com/senate/floor/20210203-4.mp4', null, '/senate/floor/20210203-4/', '2021-02-03']);
+        $pdo->exec("INSERT INTO video_transcript (file_id, text) VALUES (4, 'Good morning.')");
+        // Before TRANSCRIBE_FROM: never transcribed at all.
+        $insert->execute([5, 'senate', 'Senate Session', '2019-02-01', 'https://video.richmondsunlight.com/senate/floor/20190201-5.mp4', null, '/senate/floor/20190201-5/', '2019-02-01']);
+
+        $ids = array_map(static fn($job) => $job->fileId, (new ArchiveJobQueue($pdo))->fetch(10));
+
+        $this->assertSame(2, $ids[0]);
+        $this->assertSame([1, 4, 3, 5], array_slice($ids, 1));
+    }
+
     private function createTestDatabase(): PDO
     {
         $pdo = new PDO('sqlite::memory:');
@@ -141,6 +168,11 @@ class ArchiveJobQueueTest extends TestCase
             date_created TEXT
         )');
         TestDatabaseFactory::addPipelineTables($pdo);
+        $pdo->exec('CREATE TABLE video_transcript (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            file_id INTEGER,
+            text TEXT
+        )');
         $pdo->exec('CREATE TABLE committees (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT,

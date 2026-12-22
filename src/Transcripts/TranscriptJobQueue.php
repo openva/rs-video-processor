@@ -53,6 +53,19 @@ class TranscriptJobQueue
     /** Whether the video has captions to work from, or must be transcribed in full. */
     private const HAS_CAPTIONS = "(COALESCE(f.webvtt, '') != '' OR COALESCE(f.srt, '') != '')";
 
+    /**
+     * SQL condition true for a video that belongs to the backlog, wherever it
+     * is stored: uncaptioned, untranscribed, and from TRANSCRIBE_FROM up to
+     * OPENAI_WHISPER_FROM. ArchiveJobQueue archives these first, since the Mac
+     * can transcribe them only once they are on archive.org.
+     */
+    public static function inBacklogSql(string $alias = 'f'): string
+    {
+        return "COALESCE({$alias}.webvtt, '') = '' AND COALESCE({$alias}.srt, '') = ''
+            AND {$alias}.date >= '" . self::TRANSCRIBE_FROM . "' AND {$alias}.date < '" . self::OPENAI_WHISPER_FROM . "'
+            AND NOT EXISTS (SELECT 1 FROM video_transcript vtb WHERE vtb.file_id = {$alias}.id)";
+    }
+
     private function pendingWhere(): string
     {
         // An archived video's audio is read from archive.org, which is free;
@@ -64,8 +77,7 @@ class TranscriptJobQueue
             AND " . JobLedger::eligibleSql(JobLedger::STAGE_TRANSCRIPT);
 
         if ($this->backlog) {
-            return $where . ' AND NOT ' . self::HAS_CAPTIONS . " AND f.date < '" . self::OPENAI_WHISPER_FROM . "'"
-                . " AND f.path LIKE 'https://archive.org/download/%'";
+            return $where . ' AND ' . self::inBacklogSql() . " AND f.path LIKE 'https://archive.org/download/%'";
         }
 
         return $where . ' AND (' . self::HAS_CAPTIONS . " OR f.date >= '" . self::OPENAI_WHISPER_FROM . "')";
