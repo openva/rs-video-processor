@@ -129,8 +129,12 @@ if (isset($options['local'])) {
         }
 
         $started = microtime(true);
+        printf("#%d %s %s: %s\n", $fileId, $video['chamber'], $video['date'], $video['path']);
+        $progress = static function (string $message) use ($started): void {
+            printf("  [%s] %s...\n", gmdate('H:i:s', (int) (microtime(true) - $started)), $message);
+        };
         try {
-            $segments = ChunkedTranscription::run($audio, $transcriber, (string) $video['path']);
+            $segments = ChunkedTranscription::run($audio, $transcriber, (string) $video['path'], $progress);
         } catch (Throwable $e) {
             printf("#%d %s %s: FAILED, will be tried again next time: %s\n", $fileId, $video['chamber'], $video['date'], $e->getMessage());
             continue;

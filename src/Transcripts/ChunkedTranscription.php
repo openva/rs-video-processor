@@ -9,15 +9,23 @@ namespace RichmondSunlight\VideoProcessor\Transcripts;
 final class ChunkedTranscription
 {
     /**
+     * @param callable(string):void|null $progress told of each step as it
+     *        begins, for bin/transcribe_backlog.php to show on the Mac
      * @return array<int,array{start:float,end:float,text:string}>
      */
-    public static function run(AudioExtractor $audio, SegmentTranscriber $transcriber, string $videoUrl): array
+    public static function run(AudioExtractor $audio, SegmentTranscriber $transcriber, string $videoUrl, ?callable $progress = null): array
     {
+        $progress ??= static function (string $message): void {
+        };
+        $progress('Downloading the video and extracting its audio');
         $chunks = $audio->extractChunks($videoUrl);
+        $count = count($chunks);
+        $progress(sprintf('Transcribing %d piece%s of up to 20 minutes', $count, $count === 1 ? '' : 's'));
         $segments = [];
 
         try {
-            foreach ($chunks as $chunk) {
+            foreach ($chunks as $index => $chunk) {
+                $progress(sprintf('Transcribing piece %d of %d', $index + 1, $count));
                 // Each piece is timed from zero; shift it to its place in the video.
                 foreach ($transcriber->transcribe($chunk['path']) as $segment) {
                     $segments[] = [
