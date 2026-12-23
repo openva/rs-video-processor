@@ -25,6 +25,7 @@
 declare(strict_types=1);
 
 use RichmondSunlight\VideoProcessor\Bootstrap\AppBootstrap;
+use RichmondSunlight\VideoProcessor\Fetcher\ParallelDownloader;
 use RichmondSunlight\VideoProcessor\Fetcher\S3ClientFactory;
 use RichmondSunlight\VideoProcessor\Jobs\JobLedger;
 use RichmondSunlight\VideoProcessor\Transcripts\AudioExtractor;
@@ -89,7 +90,13 @@ if (isset($options['local'])) {
     $limit = isset($options['limit']) ? (int) $options['limit'] : PHP_INT_MAX;
     $model = $options['model'] ?? LocalWhisperTranscriber::MLX_TRANSCRIPT_MODEL;
     $transcriber = LocalWhisperTranscriber::mlx($model);
-    $audio = new AudioExtractor();
+    $videoStarted = microtime(true);
+    $say = static function (string $message) use (&$videoStarted): void {
+        printf("  [%s] %s\n", gmdate('H:i:s', (int) (microtime(true) - $videoStarted)), $message);
+    };
+    // archive.org gives each connection about 300 KB/s, and four at once about
+    // 1.2 MB/s, the most it gives one client (see ParallelDownloader).
+    $audio = new AudioExtractor(null, null, null, new ParallelDownloader(null, 4, [5, 15, 30], $say));
     printf("%d video(s) are waiting to be transcribed.\n\n", count($videos));
 
     // A sent transcript whose video is no longer listed has been stored.
@@ -128,10 +135,10 @@ if (isset($options['local'])) {
             continue;
         }
 
-        $started = microtime(true);
+        $started = $videoStarted = microtime(true);
         printf("#%d %s %s: %s\n", $fileId, $video['chamber'], $video['date'], $video['path']);
-        $progress = static function (string $message) use ($started): void {
-            printf("  [%s] %s...\n", gmdate('H:i:s', (int) (microtime(true) - $started)), $message);
+        $progress = static function (string $message) use ($say): void {
+            $say($message . '...');
         };
         try {
             $segments = ChunkedTranscription::run($audio, $transcriber, (string) $video['path'], $progress);

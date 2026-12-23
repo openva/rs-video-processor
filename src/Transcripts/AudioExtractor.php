@@ -4,6 +4,7 @@ namespace RichmondSunlight\VideoProcessor\Transcripts;
 
 use GuzzleHttp\Client;
 use RichmondSunlight\VideoProcessor\Fetcher\BucketReader;
+use RichmondSunlight\VideoProcessor\Fetcher\ParallelDownloader;
 use RuntimeException;
 
 class AudioExtractor
@@ -18,8 +19,16 @@ class AudioExtractor
      *        which is free, rather than through CloudFront, which is not.
      *        Anything else, such as an archived video on archive.org, is
      *        read over HTTPS.
+     * @param ParallelDownloader|null $parallel download videos on archive.org
+     *        as several byte ranges at once, which is several times faster
+     *        there, and resume a piece that stalls (bin/transcribe_backlog.php)
      */
-    public function __construct(private ?string $workingDir = null, private ?BucketReader $bucket = null, ?Client $http = null)
+    public function __construct(
+        private ?string $workingDir = null,
+        private ?BucketReader $bucket = null,
+        ?Client $http = null,
+        private ?ParallelDownloader $parallel = null
+    )
     {
         // Videos run to several GB; ten minutes was not always enough.
         $this->http = $http ?? new Client(['timeout' => 3600, 'connect_timeout' => 30]);
@@ -219,6 +228,15 @@ class AudioExtractor
         }
         $dest = tempnam($this->workingDir, 'video_');
         if ($this->bucket?->download($url, $dest) !== null) {
+            return $dest;
+        }
+        if ($this->parallel !== null && str_starts_with($url, 'https://archive.org/')) {
+            try {
+                $this->parallel->download($url, $dest);
+            } catch (\Throwable $e) {
+                @unlink($dest);
+                throw $e;
+            }
             return $dest;
         }
         $response = $this->http->get($url, ['sink' => $dest]);
