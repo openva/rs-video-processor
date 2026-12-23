@@ -61,8 +61,10 @@ final class ParallelDownloader
                 rename($probe, $destination);
                 return;
             }
-            if ($response->getStatusCode() !== 206
-                || !preg_match('#/(\d+)$#', $response->getHeaderLine('Content-Range'), $m)) {
+            if (
+                $response->getStatusCode() !== 206
+                || !preg_match('#/(\d+)$#', $response->getHeaderLine('Content-Range'), $m)
+            ) {
                 throw new RuntimeException(sprintf('Unexpected answer to a range request (HTTP %d) for %s', $response->getStatusCode(), $url));
             }
         } finally {

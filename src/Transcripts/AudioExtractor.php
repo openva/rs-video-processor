@@ -28,8 +28,7 @@ class AudioExtractor
         private ?BucketReader $bucket = null,
         ?Client $http = null,
         private ?ParallelDownloader $parallel = null
-    )
-    {
+    ) {
         // Videos run to several GB; ten minutes was not always enough.
         $this->http = $http ?? new Client(['timeout' => 3600, 'connect_timeout' => 30]);
         $this->workingDir = $workingDir ?? sys_get_temp_dir();
