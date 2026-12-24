@@ -40,7 +40,8 @@ final class AlternateNames
             $name = trim((string) ($entry['name'] ?? ''));
             $started = $entry['date_started'] ?? null;
             $ended = $entry['date_ended'] ?? null;
-            if ($name === ''
+            if (
+                $name === ''
                 || $started !== null && !preg_match(self::DATE, (string) $started)
                 || $ended !== null && !preg_match(self::DATE, (string) $ended)
             ) {
