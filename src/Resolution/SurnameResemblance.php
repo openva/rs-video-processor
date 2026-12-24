@@ -36,6 +36,22 @@ final class SurnameResemblance
     }
 
     /**
+     * Whether text could name the person by their name or an alternate one ("Brewer" for Emily
+     * Jordan, before her marriage): a link from a chyron of another name of theirs is theirs.
+     *
+     * @param array<string, mixed> $person a people row, with alternate_names if it has the column
+     */
+    public static function namesPerson(string $text, array $person): bool
+    {
+        foreach (AlternateNames::allNames($person) as $name) {
+            if ($name !== '' && self::names($text, $name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Upper-case words split at spaces, periods and hyphens, with OCR's usual
      * digits for letters read as letters.
      *

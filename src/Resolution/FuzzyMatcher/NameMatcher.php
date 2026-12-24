@@ -132,47 +132,27 @@ class NameMatcher
     }
 
     /**
-     * Generate OCR error variations for a name.
-     *
-     * @return array<int, string>
+     * A name with the letters OCR confuses made alike, so that a misreading and the name it
+     * misreads fold to the same text however many letters are wrong ("McD0ugIe" and "McDougle").
+     * Only for comparing with another folded name. Words stay apart; punctuation goes.
      */
-    public function generateOcrVariations(string $name, int $maxVariations = 10): array
+    public function foldOcr(string $name): string
     {
-        $variations = [$name];
-
-        // Common OCR substitutions
-        $substitutions = [
-            '0' => ['O', 'o'],
-            'O' => ['0'],
-            'o' => ['0'],
-            '1' => ['l', 'I', 'i'],
-            'l' => ['1', 'I'],
-            'I' => ['1', 'l'],
-            '5' => ['S', 's'],
-            'S' => ['5'],
-            '8' => ['B'],
-            'B' => ['8'],
-            '6' => ['G'],
-            'G' => ['6'],
-        ];
-
-        // Generate single-character substitutions
-        for ($i = 0; $i < strlen($name) && count($variations) < $maxVariations; $i++) {
-            $char = $name[$i];
-            if (isset($substitutions[$char])) {
-                foreach ($substitutions[$char] as $replacement) {
-                    $variant = substr_replace($name, $replacement, $i, 1);
-                    if (!in_array($variant, $variations)) {
-                        $variations[] = $variant;
-                        if (count($variations) >= $maxVariations) {
-                            break 2;
-                        }
-                    }
-                }
+        $words = [];
+        foreach (preg_split('/\s+/', $name) as $word) {
+            $word = str_replace('<:', 'c', $word);
+            $word = preg_replace('/[^\p{L}0-9|!]/u', '', $word) ?? $word;
+            $word = preg_replace('/^N[il1|]/i', 'M', $word);
+            $word = strtr(mb_strtolower($word), [
+                '0' => 'o', '1' => 'l', '|' => 'l', '!' => 'l', 'i' => 'l',
+                '5' => 's', '6' => 'g', '8' => 'b', 'v' => 'y',
+            ]);
+            $word = str_replace(['rn', 'cl'], ['m', 'd'], $word);
+            if ($word !== '') {
+                $words[] = $word;
             }
         }
-
-        return $variations;
+        return implode(' ', $words);
     }
 
     /**
@@ -195,12 +175,10 @@ class NameMatcher
             return 100.0;
         }
 
-        // 2. Generate OCR variations and check for matches
-        $variations = $this->generateOcrVariations($rawTextCleaned);
-        foreach ($variations as $variant) {
-            if (strcasecmp($variant, $candidate) === 0) {
-                return 95.0; // Very high confidence for OCR variation match
-            }
+        // 2. The same but for letters OCR confuses
+        $folded = $this->foldOcr($rawTextCleaned);
+        if ($folded !== '' && $folded === $this->foldOcr($candidate)) {
+            return 95.0;
         }
 
         // 3. Token sequence matching (e.g., "Mundon King" matches "Candice P. Mundon King")
@@ -236,12 +214,10 @@ class NameMatcher
                 if (strcasecmp($rawTokens[0], $lastName) === 0) {
                     return 90.0; // High confidence for last name match
                 }
-                // Check OCR variations of the last name
-                $lastNameVariations = $this->generateOcrVariations($rawTokens[0]);
-                foreach ($lastNameVariations as $variant) {
-                    if (strcasecmp($variant, $lastName) === 0) {
-                        return 85.0; // High confidence for OCR-corrected last name match
-                    }
+                // Or does but for letters OCR confuses
+                $foldedToken = $this->foldOcr($rawTokens[0]);
+                if ($foldedToken !== '' && $foldedToken === $this->foldOcr($lastName)) {
+                    return 85.0;
                 }
                 // Fuzzy match against just the last name
                 $lastNameSimilarity = $this->similarity->combinedSimilarity(

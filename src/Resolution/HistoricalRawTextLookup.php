@@ -106,13 +106,16 @@ class HistoricalRawTextLookup
     }
 
     /**
-     * Whether the text could name the person at all (SurnameResemblance).
+     * Whether the text could name the person at all, by their name or an alternate one
+     * (SurnameResemblance).
      */
     private function namesThem(string $rawText, int $personId): bool
     {
-        $stmt = $this->pdo->prepare('SELECT name FROM people WHERE id = :id');
+        // *, not the columns by name: people.alternate_names may not be there yet.
+        $stmt = $this->pdo->prepare('SELECT * FROM people WHERE id = :id');
         $stmt->execute([':id' => $personId]);
-        return SurnameResemblance::names($rawText, (string) $stmt->fetchColumn());
+        $person = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $person !== false && SurnameResemblance::namesPerson($rawText, $person);
     }
 
     private function inOffice(int $personId, string $date): bool

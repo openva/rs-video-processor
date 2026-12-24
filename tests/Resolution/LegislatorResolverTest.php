@@ -45,6 +45,20 @@ class LegislatorResolverTest extends TestCase
         $this->assertSame(L::RICHARD_STUART, $this->id('Senator Stuart', '2026-04-22'));
     }
 
+    public function testMatchesAnAlternateNameWhileItWasInUse(): void
+    {
+        $this->assertSame(L::ELLEN_MCLAUGHLIN, $this->id('Del. Ellen H. Campbell', '2023-02-01'));
+        $this->assertNull($this->id('Del. Ellen H. Campbell', '2023-06-01'));
+        $this->assertSame(L::ELLEN_MCLAUGHLIN, $this->id('Del. Ellen H. McLaughlin', '2023-02-01'));
+    }
+
+    public function testAnAlternateSurnameTiesWithWhoeverHadItToo(): void
+    {
+        // Jeff and Ellen Campbell sat together until she married.
+        $this->assertNull($this->id('Delegate Campbell', '2023-02-01'));
+        $this->assertSame(L::JEFF_CAMPBELL, $this->id('Delegate Campbell', '2023-06-01'));
+    }
+
     public function testMatchesNothingWithoutTheVideosDate(): void
     {
         $this->assertNull($this->resolver->resolve('Delegate Davis', []));

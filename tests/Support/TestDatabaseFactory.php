@@ -76,7 +76,8 @@ class TestDatabaseFactory
         $pdo->exec('CREATE TABLE people (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT,
-            name_formal TEXT
+            name_formal TEXT,
+            alternate_names TEXT
         )');
 
         $pdo->exec('CREATE TABLE terms (

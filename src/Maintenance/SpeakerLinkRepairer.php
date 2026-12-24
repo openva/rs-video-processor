@@ -38,8 +38,8 @@ class SpeakerLinkRepairer
 
     private const EVERY_LINK = "vi.type = 'legislator' AND vi.ignored != 'y' AND vi.linked_id IS NOT NULL";
 
-    /** @var array<int, string> people.name by id */
-    private array $names = [];
+    /** @var array<int, array<string, mixed>> people rows by id */
+    private array $people = [];
 
     public function __construct(private PDO $pdo, private LegislatorDirectory $legislators, private bool $everyLink = false)
     {
@@ -149,7 +149,7 @@ class SpeakerLinkRepairer
     private function wrongInOffice(array $row, int $from, array $ids): bool
     {
         $text = (string) $row['raw_text'];
-        $couldBeThem = SurnameResemblance::names($text, $this->name($from));
+        $couldBeThem = SurnameResemblance::namesPerson($text, $this->person($from));
         if (count($ids) === 1) {
             return !$couldBeThem || $this->sat($ids[0], $row) && !$this->sat($from, $row);
         }
@@ -183,11 +183,15 @@ class SpeakerLinkRepairer
         return (bool) $stmt->fetchColumn();
     }
 
-    private function name(int $personId): string
+    /** @return array<string, mixed> the people row, or an empty one */
+    private function person(int $personId): array
     {
-        if ($this->names === []) {
-            $this->names = $this->pdo->query('SELECT id, name FROM people')->fetchAll(PDO::FETCH_KEY_PAIR);
+        if ($this->people === []) {
+            // *, not the columns by name: people.alternate_names may not be there yet.
+            foreach ($this->pdo->query('SELECT * FROM people', PDO::FETCH_ASSOC) as $row) {
+                $this->people[(int) $row['id']] = $row;
+            }
         }
-        return (string) ($this->names[$personId] ?? '');
+        return $this->people[$personId] ?? [];
     }
 }

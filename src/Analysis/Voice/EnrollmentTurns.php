@@ -20,8 +20,8 @@ use RichmondSunlight\VideoProcessor\Resolution\SurnameResemblance;
 final class EnrollmentTurns
 {
     /**
-     * @param list<array{time:int, linked_id:?int, raw_text:string, name:?string}> $rows
-     *     video_index rows of type 'legislator', not ignored; name is people.name
+     * @param list<array{time:int, linked_id:?int, raw_text:string, name:?string, alternate_names?:?string}> $rows
+     *     video_index rows of type 'legislator', not ignored; name and alternate_names are people's
      * @return list<array{person:int, start:int, end:int}>
      */
     public static function from(array $rows, bool $houseFloor, int $duration): array
@@ -60,9 +60,7 @@ final class EnrollmentTurns
     private static function person(array $row): ?int
     {
         if ($row['linked_id'] !== null) {
-            $name = $row['name'] ?? null;
-
-            return $name !== null && SurnameResemblance::names((string) $row['raw_text'], $name)
+            return ($row['name'] ?? null) !== null && SurnameResemblance::namesPerson((string) $row['raw_text'], $row)
                 ? (int) $row['linked_id']
                 : null;
         }

@@ -806,6 +806,7 @@ CREATE TABLE `people` (
   `bio` text DEFAULT NULL,
   `date_created` datetime NOT NULL,
   `date_modified` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `alternate_names` json DEFAULT NULL COMMENT 'Other names they go or went by, as a JSON list like [{"name": "Campbell, Ellen", "name_formal": "Ellen H. Campbell", "date_ended": "2023-04-12"}]; name_formal, date_started and date_ended are optional. See AlternateNames in rs-video-processor.',
   PRIMARY KEY (`id`),
   UNIQUE KEY `shortname` (`shortname`)
 ) ENGINE=InnoDB AUTO_INCREMENT=605 DEFAULT CHARSET=utf16 COLLATE=utf16_bin;

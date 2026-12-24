@@ -62,6 +62,13 @@ class EnrollmentTurnsTest extends TestCase
         $this->assertSame([['person' => 9, 'start' => 100, 'end' => 500]], EnrollmentTurns::from($rows, false, 500));
     }
 
+    public function testALinkFromAnotherNameOfTheirsIsKept(): void
+    {
+        $row = self::row(10, 435, 'Del. Emily M. Brewer', 'Jordan, Emily')
+            + ['alternate_names' => '[{"name": "Brewer, Emily", "date_ended": "2023-04-12"}]'];
+        $this->assertSame([['person' => 435, 'start' => 10, 'end' => 60]], EnrollmentTurns::from([$row], false, 60));
+    }
+
     public function testRowsPastTheEndAreDropped(): void
     {
         $rows = [self::row(100, 9, 'Delegate Tran', 'Tran, Kathy'), self::row(700, 6, 'Delegate Price', 'Price, Cia')];

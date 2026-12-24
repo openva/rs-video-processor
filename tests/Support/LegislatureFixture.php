@@ -54,6 +54,10 @@ final class LegislatureFixture
     public const CHRIS_OBENSHAIN = 520;
     public const SCOTT_SUROVELL = 342;
     public const RICHARD_STUART = 343;
+    // Ellen McLaughlin was Ellen Campbell while Jeff Campbell sat; Emily Jordan was Emily Brewer.
+    public const ELLEN_MCLAUGHLIN = 491;
+    public const JEFF_CAMPBELL = 382;
+    public const EMILY_JORDAN = 435;
 
     public static function install(PDO $pdo): void
     {
@@ -61,7 +65,7 @@ final class LegislatureFixture
             date_started TEXT, date_ended TEXT)');
         $pdo->exec('CREATE TABLE IF NOT EXISTS bills (id INTEGER PRIMARY KEY, number TEXT, session_id INTEGER,
             chamber TEXT, date_introduced TEXT)');
-        $pdo->exec('CREATE TABLE IF NOT EXISTS people (id INTEGER PRIMARY KEY, name TEXT, name_formal TEXT)');
+        $pdo->exec('CREATE TABLE IF NOT EXISTS people (id INTEGER PRIMARY KEY, name TEXT, name_formal TEXT, alternate_names TEXT)');
         $pdo->exec('CREATE TABLE IF NOT EXISTS terms (person_id INTEGER, session_id INTEGER, chamber TEXT,
             party TEXT, district_id INTEGER, date_started TEXT, date_ended TEXT)');
 
@@ -115,9 +119,22 @@ final class LegislatureFixture
             [self::CHRIS_OBENSHAIN, 'Obenshain, Chris', 'Joseph C. Obenshain', 'house', 'R', '2024-01-10', '2026-01-13'],
             [self::SCOTT_SUROVELL, 'Surovell, Scott', 'Scott A. Surovell', 'senate', 'D', '2010-01-13', null],
             [self::RICHARD_STUART, 'Stuart, Richard', 'Richard H. Stuart', 'senate', 'R', '2008-01-09', null],
+            [self::ELLEN_MCLAUGHLIN, 'McLaughlin, Ellen', 'Ellen H. McLaughlin', 'house', 'R', '2023-01-11', null],
+            [self::JEFF_CAMPBELL, 'Campbell, Jeff', 'Jeffrey L. Campbell', 'house', 'R', '2014-01-08', '2024-01-10'],
+            [self::EMILY_JORDAN, 'Jordan, Emily', 'Emily M. Jordan', 'house', 'R', '2018-01-10', '2023-11-19'],
+            [self::EMILY_JORDAN, 'Jordan, Emily', 'Emily M. Jordan', 'senate', 'R', '2024-01-10', null],
         ];
+        $alternateNames = [
+            self::ELLEN_MCLAUGHLIN => '[{"name": "Campbell, Ellen", "name_formal": "Ellen H. Campbell", "date_ended": "2023-04-12"}]',
+            self::EMILY_JORDAN => '[{"name": "Brewer, Emily", "name_formal": "Emily M. Brewer", "date_ended": "2023-04-12"}]',
+        ];
+        $inserted = [];
         foreach ($people as [$id, $name, $formal, $chamber, $party, $started, $ended]) {
-            $pdo->prepare('INSERT INTO people (id, name, name_formal) VALUES (?, ?, ?)')->execute([$id, $name, $formal]);
+            if (!isset($inserted[$id])) {
+                $pdo->prepare('INSERT INTO people (id, name, name_formal, alternate_names) VALUES (?, ?, ?, ?)')
+                    ->execute([$id, $name, $formal, $alternateNames[$id] ?? null]);
+                $inserted[$id] = true;
+            }
             $pdo->prepare('INSERT INTO terms (person_id, chamber, party, date_started, date_ended) VALUES (?, ?, ?, ?, ?)')
                 ->execute([$id, $chamber, $party, $started, $ended]);
         }

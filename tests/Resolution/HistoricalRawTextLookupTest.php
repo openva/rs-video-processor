@@ -102,6 +102,12 @@ class HistoricalRawTextLookupTest extends TestCase
         );
     }
 
+    public function testMatchesAnAlternateNameOfTheirs(): void
+    {
+        $this->insertHistoricalMatch('Del. Emily M. Brewer', 'legislator', L::EMILY_JORDAN, 5);
+        $this->assertSame(L::EMILY_JORDAN, $this->lookup->lookup('Del. Emily M. Brewer', 'legislator', '2023-02-01')['id']);
+    }
+
     public function testReadsWordsRunTogetherAtAPeriodOrHyphen(): void
     {
         $this->insertHistoricalMatch('SCOTTA.SUROVELL', 'legislator', L::SCOTT_SUROVELL, 5);

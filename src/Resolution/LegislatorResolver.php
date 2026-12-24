@@ -89,14 +89,18 @@ class LegislatorResolver
                 $extracted['tokens']
             );
 
-            // Also try formal name
-            if (isset($legislator['name_formal']) && $legislator['name_formal']) {
-                $formalScore = $this->nameMatcher->calculateNameScore(
+            // Also try formal name, and any other name they went by then.
+            $otherNames = [$legislator['name_formal'] ?? null];
+            foreach (AlternateNames::usedOn($legislator, substr((string) $date, 0, 10)) as $alternate) {
+                $otherNames[] = $alternate['name'];
+                $otherNames[] = $alternate['name_formal'];
+            }
+            foreach (array_filter($otherNames) as $otherName) {
+                $score = max($score, $this->nameMatcher->calculateNameScore(
                     $extracted['cleaned'],
-                    $legislator['name_formal'],
+                    $otherName,
                     $extracted['tokens']
-                );
-                $score = max($score, $formalScore);
+                ));
             }
 
             // Context boosting
@@ -161,7 +165,8 @@ class LegislatorResolver
     }
 
     /**
-     * Load the legislators in office on a date.
+     * Load the legislators in office on a date. p.*, not the columns by name: people.alternate_names
+     * may not be there yet.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -173,9 +178,7 @@ class LegislatorResolver
 
         $stmt = $this->pdo->prepare('
             SELECT DISTINCT
-                p.id,
-                p.name,
-                p.name_formal,
+                p.*,
                 t.party,
                 t.district_id AS district
             FROM people p

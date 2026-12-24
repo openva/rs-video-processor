@@ -2,6 +2,7 @@
 
 namespace RichmondSunlight\VideoProcessor\Tests\Resolution\FuzzyMatcher;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RichmondSunlight\VideoProcessor\Resolution\FuzzyMatcher\NameMatcher;
 
@@ -61,21 +62,29 @@ class NameMatcherTest extends TestCase
         $this->assertSame('Bob Smith', $this->matcher->pivotCommaName('Bob Smith'));
     }
 
-    public function testGeneratesOcrVariations(): void
+    /** @return iterable<string, array{string, string}> */
+    public static function misreadSurnames(): iterable
     {
-        $variations = $this->matcher->generateOcrVariations('Bob Smith');
-
-        $this->assertContains('Bob Smith', $variations); // Original
-        $this->assertContains('B0b Smith', $variations); // o→0
-        $this->assertContains('Bob 5mith', $variations); // S→5
+        yield 'two letters at once' => ['McD0ugIe', 'McDougle'];
+        yield 'bars for l' => ['Fi||er-Corn', 'Filler-Corn'];
+        yield 'rn for m' => ['Norrnent', 'Norment'];
+        yield 'm for rn' => ['Camegie', 'Carnegie'];
+        yield 'cl for d' => ['Cleeds', 'Deeds'];
+        yield 'Nl for M' => ['Nliller', 'Miller'];
+        yield 'v for y' => ['Stanlev', 'Stanley'];
+        yield '<: for c' => ['McEa<:hin', 'McEachin'];
     }
 
-    public function testLimitsOcrVariations(): void
+    #[DataProvider('misreadSurnames')]
+    public function testMatchesASurnameWithSeveralLettersMisread(string $read, string $surname): void
     {
-        $variations = $this->matcher->generateOcrVariations('Bob Smith', 5);
+        $this->assertSame(85.0, $this->matcher->calculateNameScore($read, 'Pat ' . $surname, [$read]));
+    }
 
-        $this->assertLessThan(6, count($variations));
-        $this->assertGreaterThan(0, count($variations));
+    public function testFoldingKeepsDifferentSurnamesApart(): void
+    {
+        $this->assertNotSame($this->matcher->foldOcr('Bell'), $this->matcher->foldOcr('Ball'));
+        $this->assertNotSame($this->matcher->foldOcr('Hayes'), $this->matcher->foldOcr('Hodges'));
     }
 
     public function testCalculatesExactMatchScore(): void

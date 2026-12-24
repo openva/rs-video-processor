@@ -28,6 +28,19 @@ class SurnameResemblanceTest extends TestCase
         $this->assertTrue(SurnameResemblance::names('CHRISTOPHERT.HEAD', 'Head, Christopher'));
     }
 
+    public function testAcceptsAnAlternateSurname(): void
+    {
+        $jordan = [
+            'name' => 'Jordan, Emily',
+            'alternate_names' => '[{"name": "Brewer, Emily", "date_ended": "2023-04-12"}]',
+        ];
+        $this->assertTrue(SurnameResemblance::namesPerson('Del. Emily M. Brewer', $jordan));
+        $this->assertTrue(SurnameResemblance::namesPerson('Senator Jordan', $jordan));
+        $this->assertFalse(SurnameResemblance::namesPerson('Paules', $jordan));
+        // Without the column, only the name.
+        $this->assertFalse(SurnameResemblance::namesPerson('Del. Emily M. Brewer', ['name' => 'Jordan, Emily']));
+    }
+
     public function testRefusesSomeoneElsesName(): void
     {
         $this->assertFalse(SurnameResemblance::names('Paules', 'Williams, Wren'));

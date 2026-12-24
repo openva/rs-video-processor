@@ -5,6 +5,8 @@ namespace RichmondSunlight\VideoProcessor\Tests\Analysis\Speakers;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use RichmondSunlight\VideoProcessor\Analysis\Speakers\LegislatorDirectory;
+use RichmondSunlight\VideoProcessor\Tests\Support\LegislatureFixture as L;
+use RichmondSunlight\VideoProcessor\Tests\Support\TestDatabaseFactory;
 
 /**
  * Names and terms as they are in production: people.name is "Last, First",
@@ -65,6 +67,30 @@ class LegislatorDirectoryTest extends TestCase
     public function testMatchesFirstAndLastName(): void
     {
         $this->assertSame(self::GLENN_DAVIS, $this->directory->matchId('Glenn Davis', '2020-02-01', 'house'));
+    }
+
+    public function testMatchesAnAlternateNameOnlyWhileItWasInUse(): void
+    {
+        $directory = $this->withAlternateNames();
+        $this->assertSame(L::ELLEN_MCLAUGHLIN, $directory->matchId('Ellen H. Campbell', '2023-04-12', 'house'));
+        $this->assertSame(L::EMILY_JORDAN, $directory->matchId('Emily M. Brewer', '2023-02-01', 'house'));
+        $this->assertNull($directory->matchId('Ellen H. Campbell', '2023-04-13', 'house'));
+        $this->assertSame(L::ELLEN_MCLAUGHLIN, $directory->matchId('Ellen H. McLaughlin', '2023-02-01', 'house'));
+    }
+
+    public function testAnAlternateSurnameTiesWithWhoeverHadItToo(): void
+    {
+        $directory = $this->withAlternateNames();
+        $this->assertSame([L::JEFF_CAMPBELL, L::ELLEN_MCLAUGHLIN], $directory->matchIds('Delegate Campbell', '2023-02-01', 'house'));
+        $this->assertSame([L::JEFF_CAMPBELL], $directory->matchIds('Delegate Campbell', '2023-06-01', 'house'));
+    }
+
+    /** setUp()'s people table has no alternate_names, as production's hasn't until it's added. */
+    private function withAlternateNames(): LegislatorDirectory
+    {
+        $pdo = TestDatabaseFactory::create();
+        L::install($pdo);
+        return new LegislatorDirectory($pdo);
     }
 
     public function testDoesNotMatchSomeoneOutOfOffice(): void
@@ -132,6 +158,30 @@ class LegislatorDirectoryTest extends TestCase
         $this->assertSame(541, $this->directory->matchId('Del. J J Singh', '2025-02-01', 'house'));
         // The surname alone, with another first initial, is not enough.
         $this->assertNull($this->directory->matchId('Robert Helmer', '2025-02-01', 'house'));
+    }
+
+    public function testAGarbledSurnameNeedsATitleAndPartyBehindIt(): void
+    {
+        $this->assertSame(285, $this->directory->matchId("Senator Ncrmcnt\n(R) James City", '2011-02-23', 'senate'));
+        // Staff and witnesses have neither.
+        $this->assertNull($this->directory->matchId('Ncrmcnt', '2011-02-23', 'senate'));
+        $this->assertNull($this->directory->matchId('Senator Ncrmcnt', '2011-02-23', 'senate'));
+    }
+
+    public function testAGarbledSurnameIsMatchedOnlyInTheTitlesChamber(): void
+    {
+        $this->assertNull($this->directory->matchId("Del. Ncrmcnt\n(R) James City", '2011-02-23', 'house'));
+    }
+
+    public function testAFirstNameThatIsSomeoneElsesIsNotOverlooked(): void
+    {
+        $this->assertNull($this->directory->matchId("Del. Robert Haves. Jr.\nNorfolk (D90)", '2025-02-01', 'house'));
+    }
+
+    public function testAFirstNameAloneDoesNotMatchAnUnrelatedSurname(): void
+    {
+        $this->assertNull($this->directory->matchId("Del. Cliff Jackson\nNorfolk (D90)", '2025-02-01', 'house'));
+        $this->assertNull($this->directory->matchId('Del. Cliff Harrison', '2025-02-01', 'house'));
     }
 
     public function testDoesNotMatchOcrNoise(): void

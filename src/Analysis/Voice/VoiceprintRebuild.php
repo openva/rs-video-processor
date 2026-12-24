@@ -46,7 +46,7 @@ class VoiceprintRebuild
     {
         $builder = new VoiceprintBuilder();
         $file = $this->pdo->prepare('SELECT chamber, video_index_cache FROM files WHERE id = ?');
-        $rows = $this->pdo->prepare("SELECT vi.time, vi.linked_id, vi.raw_text, p.name
+        $rows = $this->pdo->prepare("SELECT vi.time, vi.linked_id, vi.raw_text, p.*
             FROM video_index vi LEFT JOIN people p ON p.id = vi.linked_id
             WHERE vi.file_id = ? AND vi.type = 'legislator' AND vi.ignored != 'y'");
 
@@ -70,6 +70,7 @@ class VoiceprintRebuild
                 'linked_id' => $r['linked_id'] !== null ? (int) $r['linked_id'] : null,
                 'raw_text' => (string) $r['raw_text'],
                 'name' => $r['name'] !== null ? (string) $r['name'] : null,
+                'alternate_names' => $r['alternate_names'] ?? null,
             ], $rows->fetchAll(PDO::FETCH_ASSOC));
 
             $builder->add($fileId, $windows, EnrollmentTurns::from($marks, $houseFloor, $windows->seconds()));

@@ -1,0 +1,866 @@
+# Speaker chyrons as OCR read them in production, and whom each names. ChyronNameFixtureTest
+# matches each through LegislatorDirectory against the roster in legislator-terms.csv (production's
+# people and terms), on the date and in the chamber of the video it was read from.
+#
+#   names: the people.id the text names, or null if it names no legislator in office that day
+#          (staff, witnesses, a tie that can't be settled). '?' is not yet labeled, and skipped.
+#   fails_today: today's matcher gets it wrong, as described. The test is then incomplete, not
+#          failed, until the matcher gets it right; then the test fails until this line is removed.
+#
+# To label one at the end: open its frame, set names to the person's id (candidates lists the
+# likeliest in office that day) or to null, and delete candidates and frame.
+
+# Misreadings
+
+- text: "Senator McD0ugle\n(R) Hanover"
+  date: '2011-02-23'
+  chamber: senate
+  names: 282  # McDougle, Ryan
+
+- text: "Senator McDougIe\n(R) Hanover"
+  date: '2014-01-30'
+  chamber: senate
+  names: 282  # McDougle, Ryan
+
+- text: "Del. Eileen Fil|er-Corn\nFairfax (D41)"
+  date: '2017-01-26'
+  chamber: house
+  names: 349  # Filler-Corn, Eileen
+
+- text: "Del. Jennifer L. McC|e||an\nRichmond City (D-71)"
+  date: '2013-02-14'
+  chamber: house
+  names: 60  # McClellan, Jennifer
+
+- text: "Del. Ward L. Am1str0ng\nHenry (D10)"
+  date: '2011-02-08'
+  chamber: house
+  names: 10  # Armstrong, Ward
+
+- text: "Del. James M. LeMuny0n\nFairfax (R-67)"
+  date: '2012-05-14'
+  chamber: house
+  names: 339  # LeMunyon, Jim
+
+- text: "Del. Mamye E. BaC0te\nNewport News (095)"
+  date: '2011-02-25'
+  chamber: house
+  names: 12  # BaCote, Mamye
+
+- text: "Senator Norment\n(R)Jan1es City"
+  date: '2013-02-21'
+  chamber: senate
+  names: 285  # Norment, Tommy
+
+- text: "Del. Terry G. Kilgore\nScot! (R-1)"
+  date: '2017-02-24'
+  chamber: house
+  names: 52  # Kilgore, Terry
+
+- text: "Del. Lionel! Spruill\nChesapeake (D-77)"
+  date: '2009-02-04'
+  chamber: house
+  names: 88  # Spruill, Lionell
+
+- text: "Del. Mark D. Sickles\nFaIr1ax(D43)"
+  date: '2017-02-16'
+  chamber: house
+  names: 87  # Sickles, Mark
+
+- text: "Sen. Jeremy S. McPike\n(D) Prlncc Wllllam"
+  date: '2016-03-10'
+  chamber: senate
+  names: 403  # McPike, Jeremy
+
+- text: "Sen. A. Donald McEachin\n(D) Sr. Hcnrlco"
+  date: '2016-04-20'
+  chamber: senate
+  names: 61  # McEachin, Don
+
+- text: "Dei. Jennifer L. McClellan\nRichmond City (D71)"
+  date: '2013-02-20'
+  chamber: house
+  names: 60  # McClellan, Jennifer
+
+- text: "Delores L. McOuinn"
+  date: '2024-01-17'
+  chamber: house
+  names: 325  # McQuinn, Delores
+
+- text: "Kave Kory"
+  date: '2023-02-10'
+  chamber: house
+  names: 338  # Kory, Kaye
+
+- text: "Jav Jones"
+  date: '2020-02-10'
+  chamber: house
+  names: 430  # Jones, Jay
+
+- text: "Leslie R. CLes Adams"
+  date: '2023-02-07'
+  chamber: house
+  names: 379  # Adams, Les
+
+- text: "A.C. Cordoza"
+  date: '2024-01-15'
+  chamber: house
+  names: 487  # Cordoza, Aijalon
+
+- text: "Michelle-Ann E.L. Maldonado"
+  date: '2023-02-07'
+  chamber: house
+  names: 485  # Maldonado, Michelle
+
+- text: "a George L. Barker '"
+  date: '2021-01-13'
+  chamber: senate
+  names: 311  # Barker, George
+
+- text: ". SenatogScott A. Surovell"
+  date: '2021-04-07'
+  chamber: senate
+  names: 342  # Surovell, Scott
+
+- text: "SEN.SUROVELL"
+  date: '2024-01-09'
+  chamber: senate
+  names: 342  # Surovell, Scott
+
+- text: "J.CHAPMAN PETERSEN"
+  date: '2023-04-12'
+  chamber: senate
+  names: 310  # Petersen, Chap
+
+- text: "MAMIEE.LOCKE a"
+  date: '2026-03-04'
+  chamber: senate
+  names: 278  # Locke, Mamie
+
+- text: "DANICAA.ROEM"
+  date: '2026-03-02'
+  chamber: senate
+  names: 433  # Roem, Danica
+
+- text: "JENNIFERB.BOYSKO sis"
+  date: '2026-02-09'
+  chamber: senate
+  names: 409  # Boysko, Jennifer
+
+- text: "LASHRECSE D.AIRD a"
+  date: '2026-03-02'
+  chamber: senate
+  names: 406  # Aird, Lashrecse
+
+- text: "TARAA. DURANT"
+  date: '2026-03-13'
+  chamber: senate
+  names: 486  # Durant, Tara
+
+- text: "WILLIAM M. STANLEY JR. a"
+  date: '2026-04-22'
+  chamber: senate
+  names: 352  # Stanley, William
+
+- text: "William D. Wiley"
+  date: '2023-02-06'
+  chamber: house
+  names: 471  # Wiley, Bill
+  note: "Stored as Wren Williams."
+
+
+# Misreadings the matcher missed until late December 2026
+
+- text: "Senator McD0ugIe\n(R) Hanover"
+  date: '2011-02-22'
+  chamber: senate
+  names: 282  # McDougle, Ryan
+
+- text: "Senator McDoug|e\n(R) Hanover"
+  date: '2015-04-15'
+  chamber: senate
+  names: 282  # McDougle, Ryan
+
+- text: "Del. Eileen Fi||er-Corn\nFairfax (D41)"
+  date: '2015-02-24'
+  chamber: house
+  names: 349  # Filler-Corn, Eileen
+
+- text: "De|.Kaye Kory\nFairfax (D38)"
+  date: '2014-01-29'
+  chamber: house
+  names: 338  # Kory, Kaye
+
+- text: "Senator Ncrment\n(R) James City"
+  date: '2011-02-23'
+  chamber: senate
+  names: 285  # Norment, Tommy
+
+- text: "Senator McEa<:hin\n(D) Henrico"
+  date: '2011-02-23'
+  chamber: senate
+  names: 61  # McEachin, Don
+
+- text: "Senator Stcsch\n(R) Henrico"
+  date: '2011-02-23'
+  chamber: senate
+  names: 297  # Stosch, Walter
+
+- text: "Senator 'Hcer\n(D) Alexandria"
+  date: '2011-02-23'
+  chamber: senate
+  names: 298  # Ticer, Patsy
+
+- text: "Senator Ha nger\n(R) Augusta"
+  date: '2011-02-23'
+  chamber: senate
+  names: 272  # Hanger, Emmett
+
+- text: "Senaior Saslaw\n(D) Fairfax County"
+  date: '2011-02-23'
+  chamber: senate
+  names: 295  # Saslaw, Dick
+
+- text: "Senator Y. Nliller\n(D) Norfolk"
+  date: '2010-02-18'
+  chamber: senate
+  names: 283  # Miller, Yvonne
+
+- text: "Senator]. Miller\n(D) Newport News"
+  date: '2011-02-23'
+  chamber: senate
+  names: 322  # Miller, John
+
+- text: "Dei. Joe D. Morrissey\nHenrico (074)"
+  date: '2010-03-12'
+  chamber: house
+  names: 319  # Morrissey, Joe
+
+- text: "Del. Joseph Monissey\nHenrico (D-74)"
+  date: '2009-02-20'
+  chamber: house
+  names: 319  # Morrissey, Joe
+
+- text: "Del. Morgan Grifhth\nSalem (R8)"
+  date: '2009-02-02'
+  chamber: house
+  names: 35  # Griffith, Morgan
+
+- text: "Del. Ward Annstrong\nHenry (D-10)"
+  date: '2009-02-27'
+  chamber: house
+  names: 10  # Armstrong, Ward
+
+- text: "Del. David AIDO\nFairfax (R-42)"
+  date: '2009-02-26'
+  chamber: house
+  names: 7  # Albo, Dave
+
+- text: "Del. Joe T. Nlay\nLoudoun (R-33)"
+  date: '2011-02-25'
+  chamber: house
+  names: 59  # May, Joe
+
+- text: "Del. Nianoli Loupassi\nRichmond City (R-68)"
+  date: '2011-02-26'
+  chamber: house
+  names: 315  # Loupassi, Manoli
+
+- text: "Del. Vwlliam Janis\nHenrico (R-56)"
+  date: '2009-02-08'
+  chamber: house
+  names: 47  # Janis, Bill
+
+- text: "Dcl. Chamiele L Herring\nAlexandria (D46)"
+  date: '2011-01-31'
+  chamber: house
+  names: 327  # Herring, Charniele
+
+- text: "Dcl. James M. Schuler\nMontgomery (D12)"
+  date: '2010-03-12'
+  chamber: house
+  names: 86  # Shuler, Jim
+
+- text: "Del. bnannon valenune\nLynchburg (D23)"
+  date: '2009-02-27'
+  chamber: house
+  names: 92  # Valentine, Shannon
+
+- text: "Del. Matthew JBITIBS\nPortsmouth (D80)"
+  date: '2012-03-27'
+  chamber: senate
+  names: 347  # James, Matthew
+
+- text: "Del. Thomas A. \"Tag\" Greasor\nLoudoun (R32)"
+  date: '2016-04-20'
+  chamber: house
+  names: 335  # Greason, Tag
+
+- text: "Sen. Stephen D. \"Steve\" Newmar\n(R) Lynchburg"
+  date: '2016-03-11'
+  chamber: senate
+  names: 284  # Newman, Steve
+
+- text: "Del. Richard P. \"Dickie\" Be\nSlaunlon (R-20)"
+  date: '2017-02-22'
+  chamber: house
+  names: 329  # Bell, Dickie
+  note: "The surname cut off."
+
+- text: "Del. Israel 0. 0'Quinn\nWashington (R-5)"
+  date: '2017-02-17'
+  chamber: house
+  names: 365  # O'Quinn, Israel
+
+- text: "Del. John M. 0'Bannon. Ill M.D.\nHenrico (R~73)"
+  date: '2015-02-25'
+  chamber: house
+  names: 69  # O'Bannon, John
+
+- text: "r Sen. Jeremv McPike"
+  date: '2017-02-16'
+  chamber: senate
+  names: 403  # McPike, Jeremy
+
+- text: "'Sen. William M. \"Bill\" Stanlev"
+  date: '2018-01-29'
+  chamber: senate
+  names: 352  # Stanley, William
+
+- text: "Honorable Tony 0. Wilt\n26th District Rockingham. VA"
+  date: '2014-03-03'
+  chamber: house
+  names: 350  # Wilt, Tony
+
+- text: "The Honorable Kathy J. Byron\nThe Gentlewoman from Bedlovd"
+  date: '2015-01-23'
+  chamber: house
+  names: 17  # Byron, Kathy
+
+- text: "Del. Adam R Ebbln\nAlexandria (D49)"
+  date: '2011-02-01'
+  chamber: house
+  names: 28  # Ebbin, Adam
+  note: "Stored as David Englin; D-49 was Ebbin's seat."
+
+
+# Suffixes, nicknames and titles, missed until then
+
+- text: "Del. Algie T. Howell. Jr.\nNorfolk (D90)"
+  date: '2013-02-21'
+  chamber: house
+  names: 40  # Howell, Algie
+
+- text: "Del. R. Lee Ware. Jr.\nPowhatan (R65)"
+  date: '2018-03-08'
+  chamber: house
+  names: 97  # Ware, Lee
+
+- text: "Del. James P. Massie. Ill\nHenrico (R~72)"
+  date: '2015-02-12'
+  chamber: house
+  names: 316  # Massie, Jimmie
+
+- text: "Del. Robert D. Orrock. Sr.\nCaroline (R-54)"
+  date: '2017-02-22'
+  chamber: house
+  names: 71  # Orrock, Robert
+
+- text: "Del. Lionell Spruill. Sr.\nChesapeake (D77)"
+  date: '2016-03-08'
+  chamber: house
+  names: 88  # Spruill, Lionell
+
+- text: "Sen. Thomas K. Norment. Jr\n(R) James Clly"
+  date: '2016-04-20'
+  chamber: senate
+  names: 285  # Norment, Tommy
+
+- text: "Del. Glenn R. Davis. Jr.\nVirginia Beach (R84)"
+  date: '2016-02-24'
+  chamber: house
+  names: 384  # Davis, Glenn
+
+- text: "Del. Danny W. Marshall. III\nDanville (R-14)"
+  date: '2015-02-09'
+  chamber: house
+  names: 57  # Marshall, Daniel
+
+- text: "Del. Rob B. Bell. III\nAlbemarle (R-58)"
+  date: '2013-04-03'
+  chamber: house
+  names: 4  # Bell, Rob
+
+- text: "V Sen. Adam P. Ebbin"
+  date: '2017-02-16'
+  chamber: senate
+  names: 28  # Ebbin, Adam
+
+- text: "Glenn R. Davis. Ir."
+  date: '2023-04-12'
+  chamber: house
+  names: 384  # Davis, Glenn
+
+- text: "R. Lee Ware. Ir."
+  date: '2023-02-07'
+  chamber: house
+  names: 97  # Ware, Lee
+
+- text: "C. E. Cliff Haves. Ir."
+  date: '2023-09-06'
+  chamber: house
+  names: 419  # Hayes, Cliff
+
+- text: "Robert D. Bobby Orrock. Sr."
+  date: '2024-01-26'
+  chamber: house
+  names: 71  # Orrock, Robert
+
+- text: "Richard C. Rip Sullivan. Jr."
+  date: '2023-02-06'
+  chamber: house
+  names: 398  # Sullivan, Rip
+
+- text: "James A. Jay Leftwich. Jr."
+  date: '2023-04-12'
+  chamber: house
+  names: 389  # Leftwich, Jay
+
+- text: "Don L. Scott. Jr."
+  date: '2023-09-06'
+  chamber: house
+  names: 455  # Scott, Don
+
+- text: "Robert B. Bell. III"
+  date: '2023-02-10'
+  chamber: house
+  names: 4  # Bell, Rob
+
+- text: "H. Otto Wachsmann. Jr."
+  date: '2024-01-26'
+  chamber: house
+  names: 483  # Wachsmann, Otto
+
+- text: "Yel. Gwendolyn W. Wendy Gooditis"
+  date: '2023-04-12'
+  chamber: house
+  names: 434  # Gooditis, Wendy W.
+
+- text: ". Senator George L. Bakker"
+  date: '2021-04-07'
+  chamber: senate
+  names: 311  # Barker, George
+
+- text: "Delegare Maldonado"
+  date: '2026-02-04'
+  chamber: house
+  names: 485  # Maldonado, Michelle
+
+
+# Words run together, missed until then
+
+- text: "SENATORADAMP.EBBIN"
+  date: '2026-02-13'
+  chamber: senate
+  names: 28  # Ebbin, Adam
+
+- text: "SENATORAARONR.ROUSE"
+  date: '2026-02-24'
+  chamber: senate
+  names: 493  # Rouse, Aaron
+
+- text: "SENATORDEEDS"
+  date: '2026-12-14'
+  chamber: senate
+  names: 269  # Deeds, Creigh
+
+- text: "SENATORR.CREIGHDEEDS"
+  date: '2026-03-03'
+  chamber: senate
+  names: 269  # Deeds, Creigh
+
+- text: "SENATORL.LOUISELUCAS"
+  date: '2026-03-04'
+  chamber: senate
+  names: 279  # Lucas, Louise
+
+- text: "SENATORRYANT.MCDOUGLE"
+  date: '2026-04-22'
+  chamber: senate
+  names: 282  # McDougle, Ryan
+
+- text: "L.LOUISELUCAS"
+  date: '2026-03-03'
+  chamber: senate
+  names: 279  # Lucas, Louise
+
+- text: "JENNIFER D.CARROLLFOY"
+  date: '2026-03-04'
+  chamber: senate
+  names: 423  # Carroll Foy, Jennifer
+
+- text: "BILLDESTEPH"
+  date: '2026-02-23'
+  chamber: senate
+  names: 385  # DeSteph, Bill
+
+- text: "CHRISTIENEWCRAIG"
+  date: '2026-02-05'
+  chamber: senate
+  names: 527  # Craig, Christie
+
+- text: "VANVALKENBURG sits"
+  date: '2026-02-25'
+  chamber: senate
+  names: 439  # VanValkenburg, Schuyler
+
+
+# Another legislator of the same surname
+
+- text: "Senator J. Miller\n(D) Newport News"
+  date: '2011-02-23'
+  chamber: senate
+  names: 322  # Miller, John
+  note: "Paula Miller sat in the House."
+
+- text: "Dcl. Robert G. Marshall\nPrince William (R-13)"
+  date: '2011-02-02'
+  chamber: house
+  names: 58  # Marshall, Bob
+
+- text: "Del. Robert (3. Marshall\nPrince William (R13)"
+  date: '2012-02-22'
+  chamber: house
+  names: 58  # Marshall, Bob
+
+- text: "Del. R. B. Bell\nAlbemarle (R-58)"
+  date: '2011-02-24'
+  chamber: house
+  names: 4  # Bell, Rob
+  note: "Dickie Bell sat for Staunton (R-20)."
+
+- text: "Delegate Cole"
+  date: '2026-03-05'
+  chamber: house
+  names: null  # no one
+  note: "Josh and Nicole Cole both sat."
+
+- text: "Delegate Franklin"
+  date: '2026-02-24'
+  chamber: house
+  names: null  # no one
+  note: "Lily and Margaret Franklin both sat."
+
+
+# Another name of theirs (people.alternate_names)
+
+- text: "Emily M. Brewer"
+  date: '2023-04-12'
+  chamber: house
+  names: 435  # Jordan, Emily
+  note: "Emily Jordan, before her marriage."
+
+- text: "Ellen H. Campbell"
+  date: '2023-04-12'
+  chamber: house
+  names: 491  # McLaughlin, Ellen
+  note: "Ellen McLaughlin, before her marriage."
+
+
+# Not a legislator
+
+- text: "Paules"
+  date: '2026-02-27'
+  chamber: house
+  names: null  # no one
+  note: "Committee staff, on the House microphone label."
+
+- text: "Hatcher"
+  date: '2026-03-02'
+  chamber: house
+  names: null  # no one
+  note: "Committee staff, on the House microphone label."
+
+- text: "Luke Forster"
+  date: '2026-08-04'
+  chamber: house
+  names: null  # no one
+  note: "Not Luke Torian."
+
+- text: "Stanley Meador"
+  date: '2026-03-06'
+  chamber: house
+  names: null  # no one
+  note: "Not William Stanley."
+
+- text: "Louise White"
+  date: '2026-08-04'
+  chamber: house
+  names: null  # no one
+  note: "Not Louise Lucas."
+
+- text: "BETSY LOONEY"
+  date: '2026-11-18'
+  chamber: senate
+  names: null  # no one
+  note: "Not Betsy Carr."
+
+- text: "Heather Norton"
+  date: '2026-09-24'
+  chamber: house
+  names: null  # no one
+
+- text: "REBECCA BOWERS-LANIER"
+  date: '2026-11-18'
+  chamber: senate
+  names: null  # no one
+
+- text: "Andrew Block"
+  date: '2026-09-08'
+  chamber: house
+  names: null  # no one
+
+- text: "David Sandbank"
+  date: '2026-08-04'
+  chamber: house
+  names: null  # no one
+
+- text: "Justin Fairfax. Lt. GGVegnor"
+  date: '2021-02-27'
+  chamber: senate
+  names: null  # no one
+  note: "The Lieutenant Governor."
+
+- text: "The Reverend Stanley L. Smith\nAuburn Baptist Church. Riner"
+  date: '2015-01-20'
+  chamber: house
+  names: null  # no one
+
+- text: "EB tucas CED Pillion SED Suroveu"
+  date: '2024-07-18'
+  chamber: senate
+  names: null  # no one
+  note: "The vote board, listing three senators."
+
+- text: "ERD Locke SCN Pillion SCE. Surovell"
+  date: '2026-06-29'
+  chamber: senate
+  names: null  # no one
+  note: "The vote board, listing three senators."
+
+- text: "ants EMD tucas SSCA Peake EMD Surovell"
+  date: '2021-02-27'
+  chamber: senate
+  names: null  # no one
+  note: "The vote board, listing three senators."
+
+- text: "GLAT HOUSING"
+  date: '2026-02-25'
+  chamber: senate
+  names: null  # no one
+  note: "A subcommittee name."
+
+- text: "ACNR WATER USAGE"
+  date: '2026-03-03'
+  chamber: senate
+  names: null  # no one
+  note: "A subcommittee name."
+
+- text: "D Southern Fairfax Co. wy"
+  date: '2020-10-14'
+  chamber: senate
+  names: null  # no one
+  note: "The district line, without the name."
+
+- text: "DP OB ceepiapy -- aw hae"
+  date: '2026-02-26'
+  chamber: senate
+  names: null  # no one
+
+
+# Not a speaker: vote boards, title cards, slides
+
+- text: "Yea Gea Vogel"
+  date: '2022-02-23'
+  chamber: senate
+  names: null  # no one
+  note: "A row of the vote board."
+
+- text: "Gea Vogel"
+  date: '2022-02-23'
+  chamber: senate
+  names: null  # no one
+  note: "A row of the vote board."
+
+- text: "Yeo surovell"
+  date: '2020-01-31'
+  chamber: senate
+  names: null  # no one
+  note: "A row of the vote board."
+
+- text: "Yea am stanley"
+  date: '2020-03-02'
+  chamber: senate
+  names: null  # no one
+  note: "A row of the vote board."
+
+- text: "OSes"
+  date: '2026-03-03'
+  chamber: senate
+  names: null  # no one
+  note: "The vote board."
+
+- text: "Hous"
+  date: '2023-02-09'
+  chamber: house
+  names: null  # no one
+  note: "The \"House Room 3\" card."
+
+- text: "Shared Cor"
+  date: '2023-02-05'
+  chamber: house
+  names: null  # no one
+  note: "The \"Shared Committee Room\" card."
+
+- text: "Shared Col"
+  date: '2022-02-09'
+  chamber: house
+  names: null  # no one
+  note: "The \"Shared Committee Room\" card."
+
+- text: ". ALA"
+  date: '2020-03-03'
+  chamber: senate
+  names: null  # no one
+  note: "The Senate's recess card."
+
+- text: "Glee"
+  date: '2023-01-11'
+  chamber: senate
+  names: null  # no one
+  note: "The Senate's title card."
+
+- text: "Key t"
+  date: '2026-10-13'
+  chamber: house
+  names: null  # no one
+  note: "A slide: \"Key updates\"."
+
+
+# Not a legislator, on the House microphone label
+
+- text: "Perkins"
+  date: '2026-09-08'
+  chamber: house
+  names: null  # no one
+  note: "A citizen member."
+
+- text: "Everett"
+  date: '2026-09-24'
+  chamber: house
+  names: null  # no one
+  note: "A citizen member."
+
+- text: "Orvis"
+  date: '2026-09-15'
+  chamber: house
+  names: null  # no one
+  note: "A presenter."
+
+- text: "Pursell"
+  date: '2026-08-17'
+  chamber: house
+  names: null  # no one
+  note: "A presenter."
+
+- text: "Braun"
+  date: '2026-02-27'
+  chamber: house
+  names: null  # no one
+
+- text: "Brooks"
+  date: '2026-06-17'
+  chamber: house
+  names: null  # no one
+
+- text: "Gernhardt"
+  date: '2026-09-24'
+  chamber: house
+  names: null  # no one
+
+- text: "Wade"
+  date: '2026-09-24'
+  chamber: house
+  names: null  # no one
+
+
+# Out of office
+
+- text: "Candi Mundon King"
+  date: '2026-02-05'
+  chamber: house
+  names: null  # no one
+  note: "At the public testimony podium, after her term ended 2026-01-26."
+
+
+# Fragments
+
+- text: "Pik"
+  date: '2023-02-01'
+  chamber: house
+  names: null  # no one
+  note: "Too little of the name to tell whose."
+
+- text: "Pie"
+  date: '2023-02-02'
+  chamber: house
+  names: null  # no one
+  note: "Too little of the name to tell whose."
+
+- text: "Pick"
+  date: '2022-02-14'
+  chamber: senate
+  names: null  # no one
+  note: "Too little of the name to tell whose."
+
+- text: "wit"
+  date: '2023-05-16'
+  chamber: house
+  names: null  # no one
+  note: "Too little of the name to tell whose."
+
+- text: "wis"
+  date: '2023-12-20'
+  chamber: house
+  names: null  # no one
+  note: "Too little of the name to tell whose."
+
+- text: "Ali"
+  date: '2026-02-26'
+  chamber: house
+  names: null  # no one
+  note: "Too little of the name to tell whose."
+
+- text: "- . peed g"
+  date: '2020-02-11'
+  chamber: senate
+  names: null  # no one
+  note: "Too little of the name to tell whose."
+
+- text: "Gqy"
+  date: '2020-10-16'
+  chamber: senate
+  names: null  # no one
+  note: "Too little of the name to tell whose."
+
+- text: "King"
+  date: '2026-09-24'
+  chamber: house
+  names: null  # no one
+  note: "The House microphone label; no one named King sat on this date."
+
+- text: "Delegate Mr. Speaker"
+  date: '2026-03-06'
+  chamber: house
+  names: null  # no one
+  note: "A title, not a name."
