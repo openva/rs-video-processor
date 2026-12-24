@@ -11,6 +11,7 @@
 declare(strict_types=1);
 
 use RichmondSunlight\VideoProcessor\Bootstrap\AppBootstrap;
+use RichmondSunlight\VideoProcessor\Fetcher\S3ClientFactory;
 use RichmondSunlight\VideoProcessor\Jobs\PendingWork;
 
 require_once __DIR__ . '/../includes/settings.inc.php';
@@ -24,7 +25,7 @@ if (!$pdo instanceof PDO) {
     exit(1);
 }
 
-$counts = (new PendingWork($pdo))->counts();
+$counts = (new PendingWork($pdo, S3ClientFactory::create(AWS_ACCESS_KEY, AWS_SECRET_KEY, AWS_REGION)))->counts();
 foreach ($counts as $stage => $count) {
     if ($count > 0) {
         fwrite(STDERR, "  - {$count} videos pending {$stage}\n");

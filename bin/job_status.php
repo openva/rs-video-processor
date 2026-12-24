@@ -15,6 +15,7 @@
 declare(strict_types=1);
 
 use RichmondSunlight\VideoProcessor\Jobs\JobLedger;
+use RichmondSunlight\VideoProcessor\Fetcher\S3ClientFactory;
 use RichmondSunlight\VideoProcessor\Jobs\PendingWork;
 use RichmondSunlight\VideoProcessor\Transcripts\OpenAIBudget;
 
@@ -67,7 +68,7 @@ echo sprintf(
 );
 
 echo "\nPending now:\n";
-foreach ((new PendingWork($pdo))->counts() as $stage => $count) {
+foreach ((new PendingWork($pdo, S3ClientFactory::create(AWS_ACCESS_KEY, AWS_SECRET_KEY, AWS_REGION)))->counts() as $stage => $count) {
     echo sprintf("  %-12s %d\n", $stage, $count);
 }
 

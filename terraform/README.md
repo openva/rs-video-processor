@@ -7,7 +7,7 @@ What rs-machine needs to launch a disposable video processor for each run, and w
 | `launch_template.tf` | The launch template: image (from an SSM parameter), disk, network, role, tags, and "shut down means terminate" |
 | `image.tf` | The SSM parameter holding the image ID, which Packer updates |
 | `processor_role.tf` | The instance's role: the CloudWatch agent, and reading the deploy bundle and YouTube cookies |
-| `rs_machine.tf` | rs-machine's permission to launch from the template, and nothing else |
+| `rs_machine.tf` | rs-machine's permission to launch from the template, and to list the videos waiting in the bucket's `uploads/` |
 | `spot.tf` | The role EC2 needs before the account's first Spot instance |
 | `logs.tf` | The log group the pipeline's output goes to, kept 30 days |
 | `github.tf` | A read-only role GitHub Actions uses to show `terraform plan` on pull requests |

@@ -132,7 +132,7 @@ jq -c '.videos[]' "$MANIFEST_FILE" | while IFS= read -r entry; do
                 rm -f "$error_log"
                 continue
             fi
-        elif grep -q -E 'This video is private|Video unavailable' "$error_log"; then
+        elif grep -q -E 'Private video|This video is private|Video unavailable' "$error_log"; then
             echo "  This video is private or unavailable on YouTube — skipping. It stays in the"
             echo "  manifest until it is made public or its files row is deleted."
             rm -f "$error_log"

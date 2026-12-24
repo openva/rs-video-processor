@@ -14,6 +14,10 @@
  *   6. Indexes the speakers its metadata lists (House videos), as the download
  *      stage does for videos it downloads.
  *   7. Deletes the originals from uploads/.
+ *
+ * An upload that isn't a valid video is moved to uploads/rejected/ and
+ * reported once (StagedUploads), since PendingWork counts what is in uploads/
+ * and would otherwise start the instance for it on every check.
  */
 
 declare(strict_types=1);
@@ -24,6 +28,7 @@ use Aws\S3\Exception\S3Exception;
 use RichmondSunlight\VideoProcessor\Fetcher\CommitteeDirectory;
 use RichmondSunlight\VideoProcessor\Fetcher\S3KeyBuilder;
 use RichmondSunlight\VideoProcessor\Fetcher\S3Storage;
+use RichmondSunlight\VideoProcessor\Fetcher\StagedUploads;
 use RichmondSunlight\VideoProcessor\Fetcher\VideoMetadataExtractor;
 use RichmondSunlight\VideoProcessor\Fetcher\VideoValidator;
 
@@ -45,10 +50,8 @@ $directory        = new CommitteeDirectory($pdo);
 $keyBuilder       = new S3KeyBuilder();
 $metadataExtractor = new VideoMetadataExtractor();
 
-// List .mp4 files in uploads/
-$result  = $s3Client->listObjectsV2(['Bucket' => $bucket, 'Prefix' => 'uploads/']);
-$objects = $result['Contents'] ?? [];
-$mp4s    = array_values(array_filter($objects, fn($o) => str_ends_with($o['Key'], '.mp4')));
+$staged = new StagedUploads($s3Client, $pdo, $bucket);
+$mp4s   = $staged->videos();
 
 if (empty($mp4s)) {
     $log->put('No uploaded videos found in uploads/.', 3);
@@ -57,29 +60,18 @@ if (empty($mp4s)) {
 
 $log->put(sprintf('Found %d uploaded video(s) to process.', count($mp4s)), 3);
 
-foreach ($mp4s as $object) {
-    $uploadKey = $object['Key'];                    // uploads/dQw4w9WgXcQ.mp4
-    $youtubeId = basename($uploadKey, '.mp4');
+foreach ($mp4s as $upload) {
+    $uploadKey = $upload['key'];                    // uploads/dQw4w9WgXcQ.mp4
+    $youtubeId = $upload['youtube_id'];
     $captionKey = 'uploads/' . $youtubeId . '.en.vtt';
 
     $localVideo    = $downloadDir . '/' . $youtubeId . '.mp4';
     $localCaptions = $downloadDir . '/' . $youtubeId . '.en.vtt';
 
     // Find matching file record by YouTube ID in video_index_cache
-    $stmt = $pdo->prepare("
-        SELECT id, chamber, committee_id, date, video_index_cache
-        FROM files
-        WHERE video_index_cache LIKE :pattern
-          AND (path IS NULL OR path = '' OR (
-                path NOT LIKE 'https://video.richmondsunlight.com/%'
-                AND path NOT LIKE 'https://archive.org/%'
-          ))
-        LIMIT 1
-    ");
-    $stmt->execute([':pattern' => '%"youtube_id": "' . $youtubeId . '"%']);
-    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    $row = $staged->recordFor($youtubeId);
 
-    if (!$row) {
+    if ($row === null) {
         $log->put("No pending file record found for YouTube ID: {$youtubeId} — skipping.", 4);
         continue;
     }
@@ -105,8 +97,13 @@ foreach ($mp4s as $object) {
         $s3Client->getObject(['Bucket' => $bucket, 'Key' => $uploadKey, 'SaveAs' => $localVideo]);
 
 
-        // A bad manual upload stays in uploads/ and is reported each pass until removed.
-        (new VideoValidator())->assertValid($localVideo);
+        try {
+            (new VideoValidator())->assertValid($localVideo);
+        } catch (\RuntimeException $e) {
+            $moved = $staged->reject($youtubeId);
+            $log->put("Upload for file #{$fileId} is not a usable video; moved to {$moved} for a person to look at: " . $e->getMessage(), 5);
+            continue;
+        }
 
         // Extract ffprobe metadata
         $meta = $metadataExtractor->extract($localVideo);

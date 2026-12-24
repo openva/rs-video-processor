@@ -1,6 +1,7 @@
 # Lets rs-machine (cron/start_video_processor.php) launch processors from the
 # launch template, and nothing else: no other images, networks or roles. It does
-# so with its EC2 instance's role, not with stored keys.
+# so with its EC2 instance's role, not with stored keys. It may also list the
+# videos waiting in the bucket's uploads/, to tell whether to launch one.
 
 locals {
   ec2_arn = "arn:aws:ec2:${var.region}:${local.account_id}"
@@ -93,6 +94,19 @@ data "aws_iam_policy_document" "rs_machine_launch" {
     sid       = "FindRunningProcessors"
     actions   = ["ec2:DescribeInstances"]
     resources = ["*"]
+  }
+
+  # PendingWork counts the videos staged in uploads/ by scripts/fetch_youtube_uploads.sh
+  # (StagedUploads), so that rs-machine starts a processor for them. Listing only, and only there.
+  statement {
+    sid       = "CountStagedUploads"
+    actions   = ["s3:ListBucket"]
+    resources = ["arn:aws:s3:::video.richmondsunlight.com"]
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["uploads/"]
+    }
   }
 }
 

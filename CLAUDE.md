@@ -187,6 +187,8 @@ When yt-dlp fails on the server, `VideoDownloadProcessor` stores a YouTube playe
 
 The shell script is safe to interrupt and resume — it skips already-uploaded files by checking `aws s3 ls`.
 
+`PendingWork`, given an S3 client, counts staged uploads under `uploads` (`StagedUploads`), and rs-machine passes one and starts the large instance for them. Until December 2026 nothing counted them, so an upload waited, sometimes a day, for other work to start the instance. Only an upload with a `files` row still waiting for a copy counts, and `process_uploads.php` moves one that fails `VideoValidator` to `uploads/rejected/`, because anything left in `uploads/` that counts would start the instance on every check. rs-machine's role may list `uploads/` only (`terraform/rs_machine.tf`).
+
 If downloads are throttled to ~2-3 MiB/s, YouTube's nsig extraction has failed. Fix with `yt-dlp -U`.
 
 ## RawTextResolver Sampling
