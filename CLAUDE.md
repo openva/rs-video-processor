@@ -200,13 +200,6 @@ If downloads are throttled to ~2-3 MiB/s, YouTube's nsig extraction has failed. 
 
 ## RawTextResolver Sampling
 
-`RawTextResolver::getFilesWithUnresolvedEntries()` uses probabilistic age-based sampling to avoid wasting time on chronically unresolvable old entries:
+`RawTextResolver::resolveAll()` doesn't try every video with unresolved entries on every pass, because most of those entries are OCR noise in old videos that will never match. `ResolutionSchedule` decides: a video is always tried while it is 30 days old or less, or has unresolved entries written in the last 7 days (detection run again on it); an older one is tried with chance 30 / its age in days. The decision is made in PHP, from each video's `files.date` and its newest unresolved `date_created`, so it runs on SQLite too.
 
-```sql
-AND (
-    DATEDIFF(NOW(), f.date) <= 30
-    OR RAND() < 30.0 / DATEDIFF(NOW(), f.date)
-)
-```
-
-Videos from the last 30 days are always attempted; older videos are sampled with decreasing probability.
+Until December 2026 only the video's date counted, in SQL (`RAND() < 30.0 / DATEDIFF(NOW(), f.date)`). Bill detection was then run again on January–March 2026 videos, and about 80,000 new bill rows, which the resolver links, sat unlinked: each pass tried each of those videos about one time in ten.

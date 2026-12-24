@@ -13,17 +13,20 @@ class RawTextResolver
     private LegislatorResolver $legislatorResolver;
     private BillResolver $billResolver;
     private HistoricalRawTextLookup $historicalLookup;
+    private ResolutionSchedule $schedule;
 
     public function __construct(
         private PDO $pdo,
         ?LegislatorResolver $legislatorResolver = null,
         ?BillResolver $billResolver = null,
         private ?Log $logger = null,
-        ?HistoricalRawTextLookup $historicalLookup = null
+        ?HistoricalRawTextLookup $historicalLookup = null,
+        ?ResolutionSchedule $schedule = null
     ) {
         $this->legislatorResolver = $legislatorResolver ?? new LegislatorResolver($pdo);
         $this->billResolver = $billResolver ?? new BillResolver($pdo);
         $this->historicalLookup = $historicalLookup ?? new HistoricalRawTextLookup($pdo);
+        $this->schedule = $schedule ?? new ResolutionSchedule();
     }
 
     /**
@@ -245,14 +248,15 @@ class RawTextResolver
     }
 
     /**
-     * Get file IDs that have unresolved entries.
+     * IDs of the videos with unresolved entries to try, newest first. Without $force, only
+     * those ResolutionSchedule says are due.
      *
      * @return array<int, int>
      */
     private function getFilesWithUnresolvedEntries(bool $force, ?string $type, ?int $limit): array
     {
         $sql = '
-            SELECT DISTINCT vi.file_id
+            SELECT vi.file_id, f.date, MAX(vi.date_created) AS newest_entry
             FROM video_index vi
             JOIN files f ON f.id = vi.file_id
             WHERE 1=1
@@ -268,37 +272,25 @@ class RawTextResolver
         if (!$force) {
             $sql .= ' AND vi.linked_id IS NULL';
             $sql .= ' AND vi.ignored != \'y\'';
-            // Attempt recent files every run; decay frequency with age.
-            // Files ≤30 days old are always included. Older files are sampled
-            // with probability 30/age_days, creating a natural gradient from
-            // "every run" down to "very rarely" for decade-old videos.
-            $sql .= '
-                AND (
-                    DATEDIFF(NOW(), f.date) <= 30
-                    OR RAND() < 30.0 / DATEDIFF(NOW(), f.date)
-                )
-            ';
         }
 
-        $sql .= ' ORDER BY vi.file_id DESC';
-
-        if ($limit !== null) {
-            $sql .= ' LIMIT :limit';
-        }
+        $sql .= ' GROUP BY vi.file_id, f.date ORDER BY vi.file_id DESC';
 
         $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
 
-        foreach ($params as $key => $value) {
-            $stmt->bindValue($key, $value);
+        $fileIds = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if ($limit !== null && count($fileIds) >= $limit) {
+                break;
+            }
+            $newestEntry = $row['newest_entry'] !== null ? (string) $row['newest_entry'] : null;
+            $date = $row['date'] !== null ? (string) $row['date'] : null;
+            if ($force || $this->schedule->isDue($date, $newestEntry)) {
+                $fileIds[] = (int) $row['file_id'];
+            }
         }
-
-        if ($limit !== null) {
-            $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
-        }
-
-        $stmt->execute();
-
-        return array_column($stmt->fetchAll(PDO::FETCH_ASSOC), 'file_id');
+        return $fileIds;
     }
 
     /**
