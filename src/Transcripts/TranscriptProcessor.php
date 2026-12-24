@@ -17,7 +17,8 @@ class TranscriptProcessor
         ?CaptionParser $parser = null,
         ?AudioExtractor $audioExtractor = null,
         private ?Log $logger = null,
-        private ?CaptionAligner $aligner = null
+        private ?CaptionAligner $aligner = null,
+        private ?OpenAIBudget $budget = null
     ) {
         $this->parser = $parser ?? new CaptionParser();
         $this->audioExtractor = $audioExtractor ?? new AudioExtractor();
@@ -40,6 +41,11 @@ class TranscriptProcessor
         }
 
         if (empty($segments)) {
+            // The queue leaves out videos without captions once the budget is
+            // spent, but captions can be there and still yield nothing.
+            if ($this->budget !== null && $this->budget->reached()) {
+                throw new OpenAIBudgetReached($this->budget->spentThisMonth(), $this->budget->monthlyDollars());
+            }
             $this->logger?->put('Falling back to OpenAI transcription for file #' . $job->fileId, 4);
             $segments = $this->transcribe($job->videoUrl);
             $source = 'openai';

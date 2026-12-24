@@ -30,14 +30,19 @@ class TranscriptJobQueue
      */
     public const OPENAI_WHISPER_FROM = '2024-01-01';
 
-    private function __construct(private PDO $pdo, private bool $backlog)
+    private function __construct(private PDO $pdo, private bool $backlog, private bool $captionedOnly = false)
     {
     }
 
-    /** The transcript stage's jobs, done on the server with OpenAI. */
-    public static function stage(PDO $pdo): self
+    /**
+     * The transcript stage's jobs, done on the server with OpenAI. Once this
+     * month's budget is spent, only videos with captions: those without wait
+     * for next month, uncounted, so rs-machine does not start the instance
+     * for them.
+     */
+    public static function stage(PDO $pdo, ?OpenAIBudget $budget = null): self
     {
-        return new self($pdo, false);
+        return new self($pdo, false, $budget !== null && $budget->reached());
     }
 
     /**
@@ -78,6 +83,10 @@ class TranscriptJobQueue
 
         if ($this->backlog) {
             return $where . ' AND ' . self::inBacklogSql() . " AND f.path LIKE 'https://archive.org/download/%'";
+        }
+
+        if ($this->captionedOnly) {
+            return $where . ' AND ' . self::HAS_CAPTIONS;
         }
 
         return $where . ' AND (' . self::HAS_CAPTIONS . " OR f.date >= '" . self::OPENAI_WHISPER_FROM . "')";

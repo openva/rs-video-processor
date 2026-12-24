@@ -7,7 +7,11 @@ use RuntimeException;
 
 class OpenAITranscriber implements WordTranscriber, SegmentTranscriber
 {
-    public function __construct(private ClientInterface $client, private string $apiKey)
+    /**
+     * @param ?OpenAIBudget $budget records the audio each request sends, which
+     *        is what OpenAI bills for
+     */
+    public function __construct(private ClientInterface $client, private string $apiKey, private ?OpenAIBudget $budget = null)
     {
     }
 
@@ -43,6 +47,7 @@ class OpenAITranscriber implements WordTranscriber, SegmentTranscriber
                 'text' => trim((string) $segment['text']),
             ];
         }
+        $this->recordUsage($payload, $segments);
 
         return $segments;
     }
@@ -83,7 +88,26 @@ class OpenAITranscriber implements WordTranscriber, SegmentTranscriber
                 'end' => (float) $word['end'],
             ];
         }
+        $this->recordUsage($payload, $words);
 
         return $words;
+    }
+
+    /**
+     * OpenAI bills for the length of the audio, which verbose_json gives as
+     * "duration". Without it, the last thing heard is the nearest measure.
+     *
+     * @param array<string,mixed> $payload
+     * @param list<array{end:float}>|array<int,array{end:float}> $items
+     */
+    private function recordUsage(array $payload, array $items): void
+    {
+        if ($this->budget === null) {
+            return;
+        }
+        $seconds = is_numeric($payload['duration'] ?? null)
+            ? (float) $payload['duration']
+            : ($items === [] ? 0.0 : (float) end($items)['end']);
+        $this->budget->record($seconds);
     }
 }

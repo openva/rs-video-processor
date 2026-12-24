@@ -16,6 +16,7 @@ declare(strict_types=1);
 
 use RichmondSunlight\VideoProcessor\Jobs\JobLedger;
 use RichmondSunlight\VideoProcessor\Jobs\PendingWork;
+use RichmondSunlight\VideoProcessor\Transcripts\OpenAIBudget;
 
 $app = require __DIR__ . '/bootstrap.php';
 $pdo = $app->pdo;
@@ -56,6 +57,14 @@ if (isset($options['reset-failed'])) {
     echo "Cleared {$removed} given-up job(s).\n";
     exit(0);
 }
+
+$budget = OpenAIBudget::configured($pdo);
+echo sprintf(
+    "\nOpenAI this month: $%.2f of a $%.2f budget%s\n",
+    $budget->spentThisMonth(),
+    $budget->monthlyDollars(),
+    $budget->reached() ? ' (spent: videos without captions wait for next month)' : ''
+);
 
 echo "\nPending now:\n";
 foreach ((new PendingWork($pdo))->counts() as $stage => $count) {

@@ -17,6 +17,7 @@ declare(strict_types=1);
 
 use RichmondSunlight\VideoProcessor\Fetcher\S3ClientFactory;
 use GuzzleHttp\Client;
+use RichmondSunlight\VideoProcessor\Bootstrap\AppBootstrap;
 use RichmondSunlight\VideoProcessor\Fetcher\BucketReader;
 use RichmondSunlight\VideoProcessor\Fetcher\CommitteeDirectory;
 use RichmondSunlight\VideoProcessor\Fetcher\S3KeyBuilder;
@@ -26,6 +27,7 @@ use RichmondSunlight\VideoProcessor\Screenshots\ScreenshotGenerator;
 use RichmondSunlight\VideoProcessor\Screenshots\ScreenshotJob;
 use RichmondSunlight\VideoProcessor\Transcripts\AudioExtractor;
 use RichmondSunlight\VideoProcessor\Transcripts\CaptionAligner;
+use RichmondSunlight\VideoProcessor\Transcripts\OpenAIBudget;
 use RichmondSunlight\VideoProcessor\Transcripts\OpenAIQuotaExceeded;
 use RichmondSunlight\VideoProcessor\Transcripts\OpenAITranscriber;
 use RichmondSunlight\VideoProcessor\Transcripts\TranscriptProcessor;
@@ -239,10 +241,11 @@ function repairTranscripts(
     }
     $httpClient = new Client(['timeout' => 1800]);
     $writer = new TranscriptWriter($pdo);
-    $transcriber = new OpenAITranscriber($httpClient, OPENAI_KEY);
+    $budget = OpenAIBudget::configured(AppBootstrap::connectionFactory());
+    $transcriber = new OpenAITranscriber($httpClient, OPENAI_KEY, $budget);
     $audioExtractor = new AudioExtractor(null, $bucketReader);
     $aligner = new CaptionAligner($transcriber, $audioExtractor);
-    $processor = new TranscriptProcessor($writer, $transcriber, null, $audioExtractor, $log, $aligner);
+    $processor = new TranscriptProcessor($writer, $transcriber, null, $audioExtractor, $log, $aligner, $budget);
 
     foreach ($rows as $row) {
         if ($reset && $specificId !== null) {

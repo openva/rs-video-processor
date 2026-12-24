@@ -10,6 +10,7 @@ use RichmondSunlight\VideoProcessor\Archive\ArchiveCaptionQueue;
 use RichmondSunlight\VideoProcessor\Archive\ArchiveJobQueue;
 use RichmondSunlight\VideoProcessor\Fetcher\VideoDownloadQueue;
 use RichmondSunlight\VideoProcessor\Screenshots\ScreenshotJobQueue;
+use RichmondSunlight\VideoProcessor\Transcripts\OpenAIBudget;
 use RichmondSunlight\VideoProcessor\Transcripts\TranscriptJobQueue;
 
 /**
@@ -33,7 +34,7 @@ class PendingWork
         return [
             JobLedger::STAGE_DOWNLOAD => (new VideoDownloadQueue($this->pdo))->countPending(),
             JobLedger::STAGE_SCREENSHOTS => (new ScreenshotJobQueue($this->pdo))->countPending(),
-            JobLedger::STAGE_TRANSCRIPT => TranscriptJobQueue::stage($this->pdo)->countPending(),
+            JobLedger::STAGE_TRANSCRIPT => TranscriptJobQueue::stage($this->pdo, OpenAIBudget::configured($this->pdo))->countPending(),
             JobLedger::STAGE_BILLS => (new BillDetectionJobQueue($this->pdo))->countPending(),
             JobLedger::STAGE_SPEAKERS => (new SpeakerJobQueue($this->pdo))->countPending(),
             JobLedger::STAGE_VOICE => (new VoiceJobQueue($this->pdo))->countPending(),

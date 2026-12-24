@@ -9,6 +9,9 @@ use RichmondSunlight\VideoProcessor\Transcripts\AudioExtractor;
 use RichmondSunlight\VideoProcessor\Transcripts\CaptionAligner;
 use RichmondSunlight\VideoProcessor\Transcripts\CaptionAlignment;
 use RichmondSunlight\VideoProcessor\Transcripts\CaptionParser;
+use RichmondSunlight\VideoProcessor\Tests\Support\TestDatabaseFactory;
+use RichmondSunlight\VideoProcessor\Transcripts\OpenAIBudget;
+use RichmondSunlight\VideoProcessor\Transcripts\OpenAIBudgetReached;
 use RichmondSunlight\VideoProcessor\Transcripts\OpenAIQuotaExceeded;
 use RichmondSunlight\VideoProcessor\Transcripts\OpenAITranscriber;
 use RichmondSunlight\VideoProcessor\Transcripts\TranscriptJob;
@@ -88,6 +91,27 @@ class TranscriptProcessorTest extends TestCase
 
         $count = $pdo->query('SELECT COUNT(*) FROM video_transcript')->fetchColumn();
         $this->assertSame(1, (int) $count);
+    }
+
+    /**
+     * Captions that yield nothing would be transcribed in full; once this
+     * month's budget is spent, that waits for next month.
+     */
+    public function testASpentBudgetHoldsBackAFullTranscription(): void
+    {
+        $pdo = new PDO('sqlite::memory:');
+        TestDatabaseFactory::addPipelineTables($pdo);
+        $budget = new OpenAIBudget($pdo, 0.01);
+        $budget->record(600);
+        $transcriber = $this->createMock(OpenAITranscriber::class);
+        $transcriber->expects($this->never())->method('transcribe');
+        $writer = $this->createMock(TranscriptWriter::class);
+        $writer->expects($this->never())->method('write');
+
+        $processor = new TranscriptProcessor($writer, $transcriber, new CaptionParser(), new AudioExtractor(), null, null, $budget);
+
+        $this->expectException(OpenAIBudgetReached::class);
+        $processor->process(new TranscriptJob(1, 'house', 'file://unused', "WEBVTT\n\n", '', null));
     }
 
     public function testChunkOffsetsAreAddedToSegmentTimes(): void

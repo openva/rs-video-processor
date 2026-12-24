@@ -6,6 +6,7 @@ use RichmondSunlight\VideoProcessor\Tests\Support\TestDatabaseFactory;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use RichmondSunlight\VideoProcessor\Jobs\JobLedger;
+use RichmondSunlight\VideoProcessor\Transcripts\OpenAIBudget;
 use RichmondSunlight\VideoProcessor\Transcripts\TranscriptJobQueue;
 
 class TranscriptJobQueueTest extends TestCase
@@ -135,6 +136,31 @@ class TranscriptJobQueueTest extends TestCase
             ->execute([':id' => $id]);
 
         $this->assertSame([], (TranscriptJobQueue::stage($pdo))->fetch(10));
+    }
+
+    /**
+     * Once this month's budget is spent, videos without captions wait for next
+     * month, uncounted, and videos with captions go on.
+     */
+    public function testASpentBudgetLeavesOnlyCaptionedVideos(): void
+    {
+        $pdo = $this->database();
+        $captioned = $this->addCaptionedVideo($pdo, 'https://video.richmondsunlight.com/house/floor/a.mp4', '2026-01-10');
+        $uncaptioned = $this->addVideo($pdo, 'https://video.richmondsunlight.com/house/floor/b.mp4', '2026-01-11');
+        // $0.10: ten minutes of audio is $0.06.
+        $budget = new OpenAIBudget($pdo, 0.10);
+
+        $this->assertSame(2, TranscriptJobQueue::stage($pdo, $budget)->countPending());
+
+        $budget->record(600);
+        $this->assertSame(2, TranscriptJobQueue::stage($pdo, $budget)->countPending());
+
+        $budget->record(600);
+        $queue = TranscriptJobQueue::stage($pdo, $budget);
+        $this->assertSame(1, $queue->countPending());
+        $this->assertSame([$captioned], self::ids($queue->fetch(10)));
+        // Nothing marks the other: next month, it is simply counted again.
+        $this->assertSame(0, (int) $pdo->query("SELECT COUNT(*) FROM video_jobs WHERE file_id = {$uncaptioned}")->fetchColumn());
     }
 
     private function addCaptionedVideo(PDO $pdo, string $path, string $date): int

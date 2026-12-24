@@ -39,6 +39,7 @@ use RichmondSunlight\VideoProcessor\Maintenance\TranscriptRealigner;
 use RichmondSunlight\VideoProcessor\Transcripts\AudioExtractor;
 use RichmondSunlight\VideoProcessor\Transcripts\CaptionAligner;
 use RichmondSunlight\VideoProcessor\Transcripts\LocalWhisperTranscriber;
+use RichmondSunlight\VideoProcessor\Transcripts\OpenAIBudget;
 use RichmondSunlight\VideoProcessor\Transcripts\OpenAIQuotaExceeded;
 use RichmondSunlight\VideoProcessor\Transcripts\OpenAITranscriber;
 
@@ -71,7 +72,8 @@ if ($cachedOnly) {
         fwrite(STDERR, "OPENAI_KEY is not defined. Use --mlx-whisper or --local-whisper to transcribe on this machine.\n");
         exit(1);
     }
-    $transcriber = new OpenAITranscriber(new Client(['timeout' => 300]), OPENAI_KEY);
+    // Only timing samples are sent, so the budget isn't checked, only added to.
+    $transcriber = new OpenAITranscriber(new Client(['timeout' => 300]), OPENAI_KEY, OpenAIBudget::configured(AppBootstrap::connectionFactory()));
 }
 
 $cachePath = $options['cache'] ?? (getenv('HOME') ?: sys_get_temp_dir()) . '/align_transcripts_cache.json';

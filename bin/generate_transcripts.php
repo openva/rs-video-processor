@@ -13,6 +13,7 @@ use RichmondSunlight\VideoProcessor\Jobs\StageRunner;
 use RichmondSunlight\VideoProcessor\Transcripts\AudioExtractor;
 use RichmondSunlight\VideoProcessor\Transcripts\CaptionAligner;
 use RichmondSunlight\VideoProcessor\Transcripts\CaptionParser;
+use RichmondSunlight\VideoProcessor\Transcripts\OpenAIBudget;
 use RichmondSunlight\VideoProcessor\Transcripts\OpenAIQuotaExceeded;
 use RichmondSunlight\VideoProcessor\Transcripts\OpenAITranscriber;
 use RichmondSunlight\VideoProcessor\Transcripts\TranscriptJob;
@@ -42,7 +43,18 @@ foreach ($argv as $arg) {
 
 $pdoFactory = AppBootstrap::connectionFactory();
 $writer = new TranscriptWriter($app->pdo, $pdoFactory);
-$transcriber = new OpenAITranscriber(new Client(['timeout' => 1800]), OPENAI_KEY);
+// Our own monthly budget, below OpenAI's cap: once it is spent, videos
+// without captions wait for next month and the rest go on.
+$budget = OpenAIBudget::configured($pdoFactory);
+if ($budget->reached()) {
+    $log->put(sprintf(
+        'This month\'s OpenAI budget is spent ($%.2f of $%.2f): only videos with captions are processed until %s UTC.',
+        $budget->spentThisMonth(),
+        $budget->monthlyDollars(),
+        gmdate('Y-m-d', OpenAIBudget::nextMonth(time()))
+    ), 3);
+}
+$transcriber = new OpenAITranscriber(new Client(['timeout' => 1800]), OPENAI_KEY, $budget);
 // Videos are read straight from the bucket, not through CloudFront.
 $audioExtractor = new AudioExtractor(null, new BucketReader(
     S3ClientFactory::create(AWS_ACCESS_KEY, AWS_SECRET_KEY, AWS_REGION),
@@ -51,13 +63,13 @@ $audioExtractor = new AudioExtractor(null, new BucketReader(
 ));
 // Captions are checked against the audio, and shifted when they run early or late.
 $aligner = new CaptionAligner($transcriber, $audioExtractor);
-$processor = new TranscriptProcessor($writer, $transcriber, new CaptionParser(), $audioExtractor, $log, $aligner);
+$processor = new TranscriptProcessor($writer, $transcriber, new CaptionParser(), $audioExtractor, $log, $aligner, $budget);
 
 $runner = new StageRunner(new JobLedger($app->pdo, $pdoFactory), JobLedger::STAGE_TRANSCRIPT, $log);
 
 $processed = $runner->run(
     $limit,
-    static fn() => TranscriptJobQueue::stage($pdoFactory())->fetch(1)[0] ?? null,
+    static fn() => TranscriptJobQueue::stage($pdoFactory(), $budget)->fetch(1)[0] ?? null,
     static fn(TranscriptJob $job): int => $job->fileId,
     static function (TranscriptJob $job) use ($processor, $pdoFactory, $log): void {
         try {

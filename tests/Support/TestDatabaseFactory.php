@@ -138,6 +138,13 @@ class TestDatabaseFactory
             videos INTEGER NOT NULL,
             built_at TEXT NOT NULL
         )');
+
+        $pdo->exec('CREATE TABLE IF NOT EXISTS openai_usage (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            seconds REAL NOT NULL,
+            dollars REAL NOT NULL,
+            date_created TEXT NOT NULL
+        )');
     }
 
     public static function seedCommittees(PDO $pdo): void

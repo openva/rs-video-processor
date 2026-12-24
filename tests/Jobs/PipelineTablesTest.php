@@ -43,6 +43,7 @@ class PipelineTablesTest extends TestCase
                 'file_id', 'stage', 'status', 'attempts', 'claimed_at',
                 'next_attempt_at', 'last_error', 'date_modified',
             ],
+            'openai_usage' => ['id', 'seconds', 'dollars', 'date_created'],
         ];
 
         foreach ($expected as $table => $columns) {
