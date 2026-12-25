@@ -1,443 +1,224 @@
 # LLM Instructions
 
-This file provides guidance to LLMs for working with code in this repository.
+This file provides guidance to LLMs for working with code in this repository. `CLAUDE.md` records the pitfalls and design decisions learned in practice; read it too.
 
 ## About This Project
 
-Richmond Sunlight Video Processor is a standalone pipeline for collecting, processing, and archiving Virginia General Assembly legislative video. It scrapes video metadata from the House and Senate, downloads videos to S3, generates screenshots, extracts transcripts, detects bills being discussed via OCR, identifies speakers, and uploads finalized assets to the Internet Archive.
+Richmond Sunlight Video Processor collects, processes and archives Virginia General Assembly video. It scrapes video metadata from the House and Senate, downloads videos to S3, makes screenshots, stores transcripts, reads bill numbers and speakers' names from the chyrons by OCR, matches voices to legislators, and uploads the videos to the Internet Archive.
 
-This repository is part of the `richmondsunlight.com` collection:
-- `richmondsunlight.com` - Main website (PHP front-end, source of shared `includes/` directory)
+It is one of the `richmondsunlight.com` repositories:
+- `richmondsunlight.com` - Main website (source of the shared `includes/` directory and of the database schema)
 - `rs-api` - Public JSON API
-- `rs-machine` - Data ingestion and processing (scrapers, parsers, cron jobs)
+- `rs-machine` - Data ingestion and cron jobs, including the one that launches this pipeline
 - `rs-video-processor` (this repo) - Video ingestion and analysis
 
 ## Common Development Commands
 
-### Local Development Setup
-
-**Start the local Docker environment:**
 ```bash
-./docker-run.sh
+./docker-run.sh      # Build and start the Docker environment (PHP, ffmpeg, Tesseract, MariaDB)
+./docker-stop.sh     # Stop it
+./docker-tests.sh    # Run PHPUnit inside Docker (recommended)
+./includes/vendor/bin/phpunit   # Run tests natively; tests skip themselves if ffmpeg, fixtures or keys are missing
+php bin/fetch_test_fixtures.php # Download the sample MP4s the integration tests use
+composer install     # Installs to includes/vendor/, not vendor/, as richmondsunlight.com does
 ```
 
-This script builds and starts the container with PHP, ffmpeg, and other required tooling. The first run copies `deploy/settings-docker.inc.php` to `includes/settings.inc.php` if it doesn't exist.
+The first `docker-run.sh` copies `deploy/settings-docker.inc.php` to `includes/settings.inc.php` if it doesn't exist.
 
-**Stop the Docker environment:**
-```bash
-./docker-stop.sh
-```
+### CLI scripts
 
-### Testing
-
-**Run all tests:**
-```bash
-./docker-tests.sh
-```
-
-This runs PHPUnit inside the Docker container. The test suite includes 40+ unit and integration tests.
-
-**Run tests on native host (requires ffmpeg):**
-```bash
-./includes/vendor/bin/phpunit
-```
-
-Tests self-skip if prerequisites (ffmpeg, MP4 fixtures, API keys) are missing.
-
-**Fetch test video fixtures:**
-```bash
-php bin/fetch_test_fixtures.php
-```
-
-Downloads sample MP4 files from `video.richmondsunlight.com/fixtures` for integration testing.
-
-### Dependency Management
-
-**Install dependencies:**
-```bash
-composer install
-```
-
-Note: Composer is configured to install dependencies to `includes/vendor/` rather than the default `vendor/` directory (matching the richmondsunlight.com pattern).
-
-### Running CLI Scripts
-
-All scripts bootstrap via `bin/bootstrap.php`. Key entry points:
+All scripts bootstrap via `bin/bootstrap.php`. The stages, in pipeline order:
 
 ```bash
-# Scrape metadata from House/Senate sources
-php bin/scrape.php
-
-# Download videos to S3
-php bin/fetch_videos.php --limit=N
-
-# Screenshot generation
+php bin/pipeline.php                 # Scrape the sources and import new videos
+php bin/process_uploads.php          # Take in videos fetched on the Mac (see CLAUDE.md)
+php bin/fetch_videos.php --limit=N   # Download non-YouTube videos to S3
 php bin/generate_screenshots.php --limit=N
-
-# Transcript extraction
 php bin/generate_transcripts.php --limit=N
-
-# Bill detection via OCR
 php bin/detect_bills.php --limit=N
-
-# Speaker identification
 php bin/detect_speakers.php --limit=N
-
-# Release stale in-progress claims so interrupted jobs get retried
-php bin/reset_stale_claims.php
-
-# Show pending work and the jobs the pipeline has given up on
-php bin/job_status.php
-
-# List rows that share a video or screenshot directory (read-only)
-php bin/report_shared_media.php
-
-# Send a video through the whole pipeline again
-php bin/requeue_video.php --id=N --apply
-
-# Send Senate floor videos back through bill detection (counts unless --apply)
-php bin/redo_senate_floor_bills.php --apply --limit=50
-
-# Upload to Internet Archive
+php bin/resolve_raw_text.php         # Link OCR text to bills and legislators
+php bin/detect_voices.php --limit=N
 php bin/upload_archive.php --limit=N
-
-# Full pipeline orchestration
-php bin/pipeline.php
+php bin/sync_archive_captions.php --limit=N
 ```
+
+`deploy/run-pipeline.sh` runs them all in order (`bin/pipeline_parallel.sh` in drain mode, with several workers per stage).
+
+For operations:
+
+```bash
+php bin/job_status.php          # Pending work, the month's OpenAI spending, and jobs given up on
+php bin/reset_stale_claims.php  # Release claims left by interrupted jobs
+php bin/requeue_video.php --id=N --apply   # Send a video through the whole pipeline again
+php bin/audit_data.php --coverage          # Share of videos with bills, speakers and transcripts, by month
+```
+
+`bin/` also holds one-off repair scripts (`repair_*.php`, `find_*.php`); CLAUDE.md says when each is needed. Scripts that change data generally only count unless given `--apply`.
 
 ## Architecture Overview
 
-### Distributed Queue-Based Design
+### Where it runs
 
-The system runs across two server configurations:
+- **rs-machine** (always on) runs `cron/start_video_processor.php` three times a day. It scrapes the House and Senate listings, compares them with its last snapshot, and counts pending work with `PendingWork`. If there is a new video or pending work, it launches a fresh instance from this repository's launch template (`terraform/`), on Spot when it can, sized for the work (see CLAUDE.md, "The instance is not always four CPUs"). Once a day it warns if work is pending and no job has been touched for three days. `scripts/start_processor.sh` makes the same launch by hand.
+- **The video processor instance** is disposable. It boots from a Packer image (`image/`), fetches the latest deploy bundle from S3 (`deploy/update-from-s3.sh`), and runs `deploy/run-pipeline.sh --drain`. That makes passes until nothing is pending, the 6-hour limit is reached, or the pending count stops dropping. Then it shuts down (`deploy/auto-shutdown.sh`), which terminates it, unless someone is logged in or a `bin/` script is running. `idle-shutdown.timer` repeats that check every 15 minutes while no pipeline is running. systemd stops a run still going after 8 hours (`TimeoutStartSec`). Everything, scraping included, runs here; nothing uses a GPU.
 
-1. **Lightweight Control Plane** (EC2 Micro instance, shared with rs-machine)
-   - Scraping and metadata collection
-   - Video downloading to S3
-   - (Analysis work is claimed directly from the database by the workers below — there is no separate enqueue step.)
+The services run only where `/home/ubuntu/video-processor.txt` exists; the image creates it. Worker counts for drain mode, and the switch for paid speaker diarization, are in `deploy/video-processor.env`. Pipeline output goes to CloudWatch Logs (`/rs-video-processor/pipeline`).
 
-2. **Heavy Analysis Workers** (CPU-optimized EC2 instance; nothing here uses a GPU)
-   - Screenshot generation (ffmpeg)
-   - Transcript processing (OpenAI Whisper)
-   - Bill detection (Tesseract OCR)
-   - Speaker detection (diarization)
+### Job state
 
-**Gating:** Analysis only runs if `/home/ubuntu/video-processor.txt` exists on the instance.
+The pipeline is database-driven. Each stage's `*JobQueue` class decides what is pending from the `files`, `video_index` and `video_transcript` tables, plus two tables only this repository uses:
 
-### Queue System
+- **`video_jobs`**: one row per video and stage, managed by `JobLedger`. Statuses: `running` (claimed; released after 3 hours), `retry` (failed; hidden until `next_attempt_at`), `waiting` (waiting on someone else; handed out but not counted as pending), `failed` (given up after 3 attempts; hidden until reset), `done`, and `pending` (for stages whose jobs exist only on request).
+- **`video_sources`**: the upstream ID of each video, managed by `VideoSourceRegistry`. Imports dedupe on it.
 
-The pipeline is database-driven. Each stage's `*JobQueue` class decides what is pending from the `files`, `video_index` and `video_transcript` tables. Two tables used only by this repository add the state those cannot express.
-
-Both are defined with the rest of the shared schema, in the `richmondsunlight.com` repository. This repository never creates tables; `bin/check_schema.php` stops the pipeline if either is missing.
-
-- **`video_jobs`** — one row per video and stage, managed by `JobLedger`. Statuses: `running` (claimed; released after 3 hours), `retry` (failed; hidden until `next_attempt_at`), `failed` (given up after 3 attempts; hidden until reset), `done`.
-- **`video_sources`** — the upstream ID of each video, managed by `VideoSourceRegistry`. Imports dedupe on it.
-
-Every queue appends `JobLedger::eligibleSql()` to its `WHERE` clause and exposes `countPending()`. `PendingWork` sums those counts; it is the only definition of "pending", used by `deploy/check-pending-work.sh` and by the `rs-machine` trigger.
+Every queue appends `JobLedger::eligibleSql()` to its `WHERE` clause and exposes `countPending()`. `PendingWork` sums those counts. It is the only definition of "pending", used by `deploy/check-pending-work.sh` and by rs-machine.
 
 Every worker script runs through `StageRunner`: fetch one job, count the attempt, do the work, record the outcome. A stage stops after three consecutive failures, so an outage does not spend an attempt on every pending video.
 
 Two older claim markers remain alongside the ledger:
 
 - **Screenshots:** claimed files get `capture_directory='/pending'`, `capture_rate=0`.
-- **Bills/speakers:** a placeholder row is inserted into `video_index` with `ignored='y'`, `raw_text='/pending'`.
+- **Bills/speakers:** a placeholder row in `video_index` with `ignored='y'`, `raw_text='/pending'`.
 
-`bin/reset_stale_claims.php` releases those after `STALE_CLAIM_MAX_AGE_HOURS` (default 3). A terminal row with `raw_text='/none'`, `ignored='y'` means "the stage ran and found nothing — do not retry."
+`bin/reset_stale_claims.php` releases those after `STALE_CLAIM_MAX_AGE_HOURS` (default 3). A row with `raw_text='/none'`, `ignored='y'` means "the stage ran and found nothing; do not retry."
 
-`php bin/job_status.php` lists what is pending and what has been given up on, with the last error. `--reset-failed` retries everything given up on.
+`src/Queue/` (SQS and in-memory queues, `JobDispatcher`) is legacy. Only `bin/verify_classification.php` uses it; the pipeline doesn't.
 
-The `src/Queue/` classes (SQS/in-memory `QueueFactory`, `JobDispatcher`) are legacy and are no longer used by the pipeline workers.
-
-### Directory Structure
+### Directory structure
 
 ```
 rs-video-processor/
-├── bin/                          # CLI entry points
-│   ├── bootstrap.php             # Application initialization
-│   ├── scrape.php                # Metadata collection
-│   ├── fetch_videos.php          # Download to S3
-│   ├── generate_screenshots.php  # 1 FPS frame extraction
-│   ├── generate_transcripts.php  # Audio transcription
-│   ├── detect_bills.php          # OCR-based bill detection
-│   ├── detect_speakers.php       # Speaker identification
-│   ├── upload_archive.php        # Internet Archive uploads
-│   └── pipeline.php              # End-to-end orchestrator
-├── src/                          # Core application code (PSR-4)
-│   ├── Bootstrap/                # App initialization
-│   ├── Scraper/                  # House/Senate metadata collection
-│   │   ├── House/                # House video site scraper (video.house.virginia.gov)
-│   │   └── Senate/               # Granicus platform scraper
-│   ├── Sync/                     # Database synchronization
-│   ├── Fetcher/                  # Video downloading
-│   ├── Screenshots/              # Frame extraction
-│   ├── Transcripts/              # Audio transcription
-│   ├── Analysis/                 # Content analysis
-│   │   ├── Bills/                # Bill detection via OCR
-│   │   └── Speakers/             # Speaker identification
-│   ├── Archive/                  # Internet Archive uploads
-│   └── Queue/                    # Job orchestration (SQS/in-memory)
-├── includes/                     # Shared helpers (from richmondsunlight.com)
-│   ├── settings.inc.php          # Configuration constants
-│   ├── class.Log.php             # Logging with Slack integration
-│   ├── class.Database.php        # PDO connection wrapper
-│   └── vendor/                   # Composer dependencies
-├── tests/                        # PHPUnit test suite
-│   └── fixtures/                 # Test data (HTML, MP4s, JSON)
-├── storage/                      # Local file storage
-│   ├── scraper/                  # Scraped metadata snapshots
-│   ├── pipeline/                 # Pipeline output files
-│   └── screenshots/              # Local screenshot cache
-└── deploy/                       # Deployment configuration
+├── bin/               # CLI entry points (bootstrap.php loads the app)
+├── src/               # Application code, PSR-4: RichmondSunlight\VideoProcessor\ → src/
+│   ├── Scraper/       # House site, Senate Granicus and Senate YouTube scrapers
+│   ├── Sync/          # Importing scraped records into files and video_sources
+│   ├── Fetcher/       # Downloading videos to S3
+│   ├── Screenshots/   # Frame extraction
+│   ├── Transcripts/   # Captions, Whisper, caption alignment, OpenAI budget
+│   ├── Analysis/      # Bills, Speakers, Voice, Metadata, Classification
+│   ├── Resolution/    # Linking OCR text to bills and legislators
+│   ├── Archive/       # Internet Archive uploads
+│   ├── Jobs/          # JobLedger, StageRunner, PendingWork
+│   ├── Maintenance/   # Repairs and audits used by bin/ scripts
+│   └── Queue/         # Legacy
+├── config/            # chyron_regions.yaml (OCR crops), chyron_ignore.yaml
+├── includes/          # Shared code from richmondsunlight.com; vendor/ holds Composer packages
+├── tests/             # PHPUnit; fixtures/ holds HTML, JSON, frames and MP4s
+├── deploy/            # Instance scripts, systemd services, provisioning, Docker
+├── image/             # Packer image
+├── terraform/         # Launch template, IAM, logs
+├── scripts/           # Run on Waldo's Mac: YouTube fetches, transcription backlog, start_processor.sh
+├── experiments/       # One-off measurements (OCR crops, voiceprint calibration)
+└── storage/           # Local scraper snapshots and scratch files
 ```
 
-### Data Flow
+### Data flow
 
 ```mermaid
 flowchart TD
-    subgraph Sources
-        House[House Video\nvideo.house.virginia.gov]
-        Senate[Senate Video\nGranicus Platform]
-    end
-
-    subgraph Pipeline
-        Scraper[Scraper]
-        JSON[JSON Snapshots]
-        DB[Database Sync]
-        S3[Download to S3]
-        Screenshots[Screenshot Generation]
-        Transcripts[Transcript Extraction]
-        Bills[Bill Detection\nOCR]
-        Speakers[Speaker Detection]
-        Archive[Internet Archive]
-    end
-
-    House --> Scraper
-    Senate --> Scraper
-    Scraper --> JSON
-    JSON --> DB
-    DB --> S3
-    S3 --> Screenshots
-    Screenshots --> Transcripts
-    Screenshots --> Bills
-    Screenshots --> Speakers
-    Transcripts --> Archive
-    Bills --> Archive
-    Speakers --> Archive
+    House[House video site\nvideo.house.virginia.gov] --> Scrape
+    Senate[Senate\nGranicus and YouTube] --> Scrape
+    Scrape[Scrape and import] --> Download[Download to S3\nor fetch on the Mac]
+    Download --> Screenshots
+    Screenshots --> Archive[Internet Archive]
+    Screenshots --> Bills[Bill OCR]
+    Screenshots --> Speakers[Speaker OCR]
+    Download --> Transcripts
+    Download --> Voice[Voice matching]
+    Bills --> Resolve[Resolve raw text]
+    Speakers --> Resolve
+    Transcripts --> Captions[Captions to the archive]
 ```
 
-### Key Design Patterns
+Videos are archived once downloaded and screenshotted, without waiting for anything else.
 
-**Pluggable Interfaces:**
-- `HttpClientInterface` - Swap HTTP implementations
-- `OcrEngineInterface` - Replace Tesseract with OpenAI Vision or AWS Rekognition
-- `DiarizerInterface` - Swap speaker detection providers
-- `QueueInterface` - SQS or in-memory
+### Design patterns
 
-**Processor Pattern:**
-Each analysis step has a dedicated processor class that handles job orchestration, execution, and result persistence.
+- **Pluggable interfaces:** `HttpClientInterface`, `OcrEngineInterface`, `DiarizerInterface`, `SegmentTranscriber`, `StorageInterface`, `VideoSourceScraperInterface`.
+- **Processors:** each stage has a `*JobQueue` (what is pending), a `*Processor` (the work) and a writer (what is stored).
+- **Idempotency:** every stage is safe to run again. Queues select unfinished work each run, and claims keep two workers off one video.
 
-**Idempotency:**
-- Every stage is safe to run repeatedly — job queues re-select unfinished work each run
-- Claims (`capture_directory='/pending'`, or `video_index` `/pending` placeholders) prevent duplicate concurrent processing; stale claims are released for retry by `bin/reset_stale_claims.php`
-- Database prevents duplicate inserts
+### Database
 
-### Database Integration
+The schema is the `richmondsunlight.com` repository's (`structure.sql`); this repository never creates tables, and `bin/check_schema.php` stops the pipeline if one it needs is missing. Key tables:
 
-Uses the same MariaDB schema as `richmondsunlight.com`. Key tables:
+- `files`: one row per video (chamber, committee_id, date, path, length, fps, capture_directory, webvtt, slug)
+- `video_index`: per-frame results (file_id, time, type `bill` or `legislator`, raw_text, linked_id, ignored)
+- `video_transcript`: transcript segments
+- `people`, `terms`, `committees`, `bills`, `sessions`: for matching
+- Used only here: `video_jobs`, `video_sources`, `voice_turns`, `voiceprints`, `openai_usage`
 
-- `files` - Video metadata (id, chamber, committee_id, title, path, dimensions, date)
-- `video_index` - Per-second analysis results (file_id, time, type, linked_id)
-- `video_transcript` - Transcript segments (file_id, start_time, end_time, text)
-- `people` - Legislator directory for speaker matching
-- `committees` - Committee metadata
-
-The shared tables above are used as richmondsunlight.com defines them. Two of the shared schema's tables, `video_sources` and `video_jobs`, are used only by this repository. Like every other table they are defined in the `richmondsunlight.com` repository; `bin/check_schema.php` confirms they exist at the start of every pipeline run.
+New SQL in `src/` must run on SQLite as well as MariaDB, because the unit tests use SQLite.
 
 ## Configuration
 
-### Required Constants
-
-Configuration is in `includes/settings.inc.php`. Key constants:
+Configuration is in `includes/settings.inc.php`, written at deploy by `deploy/config_variables.sh` from GitHub secrets. Key constants:
 
 ```php
-// Database
 PDO_DSN, PDO_USERNAME, PDO_PASSWORD
-
-// AWS
 AWS_ACCESS_KEY, AWS_SECRET_KEY, AWS_REGION
-VIDEO_SQS_URL  // Legacy — no longer used by the pipeline (SQS removed)
-
-// APIs
-OPENAI_KEY              // For transcription fallback
+OPENAI_KEY                    // Whisper and caption alignment
+OPENAI_MONTHLY_BUDGET         // Optional; see CLAUDE.md
 IA_ACCESS_KEY, IA_SECRET_KEY  // Internet Archive; deploy.sh writes them to ~/.config/internetarchive/ia.ini
 YOUTUBE_API_KEY               // Senate YouTube scraper
-
-// Optional
-SLACK_WEBHOOK           // Logging integration
+VOICE_MIN_SIMILARITY          // Voice matching cutoff
+SLACK_WEBHOOK                 // Optional logging
+VIDEO_SQS_URL                 // Legacy, unused
 ```
 
-For Docker development, use `deploy/settings-docker.inc.php` as a template.
+For Docker, `deploy/settings-docker.inc.php` is the template.
 
-### S3 Bucket Structure
+### S3 bucket
 
-Videos and screenshots are stored in `video.richmondsunlight.com`:
+Everything is in the `video.richmondsunlight.com` bucket:
 
 ```
-video.richmondsunlight.com/
-├── house/
-│   ├── floor/
-│   │   ├── YYYYMMDD-<file id>.mp4
-│   │   └── YYYYMMDD-<file id>/        (screenshots and manifest.json)
-│   └── committee/{shortname}/
-│       ├── YYYYMMDD-<file id>.mp4
-│       └── YYYYMMDD-<file id>/
-└── senate/
-    ├── floor/
-    └── committee/{shortname}/
+house/floor/YYYYMMDD-<file id>.mp4
+house/floor/YYYYMMDD-<file id>/          screenshots (full and 320px thumbnails) and manifest.json
+house/committee/{shortname}/YYYYMMDD-<file id>.mp4
+senate/...                               the same
+uploads/                                 videos fetched on the Mac, and manifest.json
+voice/windows/{file id}.bin              voice numbers
+transcribe-backlog/                      transcripts made on the Mac
 ```
 
-The file ID in the key is what keeps two videos from one chamber, committee and day from overwriting each other. Older objects without an ID still exist. `capture_directory` is written once and never moved.
+The file ID in the key keeps two videos from one chamber, committee and day from overwriting each other. Older objects without an ID still exist. `capture_directory` is written once and never moved.
 
 ## Coding Standards
 
-### Style Guide
+Follow PSR-12. The code runs on PHP 8.4: use typed properties and return types, constructor property promotion, and named arguments where they help. Variables are `$camelCase` and methods `camelCase()` in `src/`; legacy `includes/` uses `snake_case`. Classes are `PascalCase`, constants `UPPER_SNAKE_CASE`.
 
-Follow **PSR-12** coding standards. The repository uses PHP 8.4:
-- Typed properties and return types
-- Constructor property promotion
-- Named arguments where clarity helps
+## Video Sources
 
-### Variable and Function Naming
+- **House:** `video.house.virginia.gov`, whose videos are on the House's YouTube channel (`HouseVideoSiteScraper`). Until December 2026 the House used Sliq; its scraper was removed, but records it made remain. See CLAUDE.md, "The House left Sliq in December 2026".
+- **Senate:** Granicus (`https://virginia-senate.granicus.com/ViewPublisher.php?view_id=3`, `SenateScraper`) and, from 2025, YouTube (`SenateYouTubeScraper`, which needs `YOUTUBE_API_KEY`).
 
-- Variables: `$camelCase` in new code, `$snake_case` in legacy includes
-- Methods: `camelCase()` in src/, `snake_case()` in includes/
-- Classes: `PascalCase`
-- Constants: `UPPER_SNAKE_CASE`
+Requests go through `RateLimitedHttpClient`, and each source is scraped through `SourceScrapes`, so one failing doesn't stop the others.
 
-### Autoloading
-
-PSR-4 autoloader maps:
-- `RichmondSunlight\VideoProcessor\` → `src/`
-
-Legacy code in `includes/` uses require/include.
-
-## Video Source Details
-
-### House Video (video.house.virginia.gov, from December 2026)
-
-The House's own site, whose videos are on its YouTube channel; `HouseVideoSiteScraper`. See CLAUDE.md, "The House left Sliq in December 2026". Until then, the House used Sliq:
-
-#### Sliq (until December 2026; its scraper, `HouseScraper`, was removed then)
-
-- Base URL: `https://sg001-harmony.sliq.net/`
-- Listing endpoint: `/en/api/Data/GetListViewData`
-- Detail pages contain JavaScript objects: `mediaStartTime`, `AgendaTree`, `downloadMediaUrls`, `Speakers`
-- Rate limited: 1 request/second
-
-### Senate Video (Granicus Platform)
-
-- Base URL: `https://virginia-senate.granicus.com/`
-- Listing: `/ViewPublisher.php?view_id=3`
-- Detail pages parsed from HTML tables
-- Rate limited: 1 request/second
+YouTube videos are downloaded on Waldo's Mac, not by the server; see CLAUDE.md, "Manual YouTube Upload Pipeline".
 
 ## Analysis Details
 
-### Screenshot Generation
-
-- Extracts 1 frame per second via ffmpeg
-- Generates two sizes per frame (full resolution + thumbnail)
-- Uploads to S3 with predictable naming for downstream OCR
-
-### Transcript Processing
-
-**Priority order:**
-1. Existing WebVTT/SRT captions (preferred - reduces API costs)
-2. OpenAI Whisper API fallback
-
-Audio is resampled to MP3 (mono, 32 kbps, 16 kHz) and split into 20-minute pieces before API submission, because the API rejects files over 25 MB. Each piece's start time is added to its segments.
-
-### Bill Detection
-
-- OCR-based chyron detection from screenshots
-- Chamber-specific crop regions:
-  - **Senate:** Bill number in top-right (dark red background)
-  - **House:** Bill info in top banner (translucent gray background)
-- Falls back to House agenda data when OCR fails
-- Results stored in `video_index` table (type='bill')
-
-### Speaker Detection
-
-- House: Extracts from cached `Speakers` metadata object
-- Senate: on-screen names read by OCR from screenshots. AWS Transcribe diarization is a paid fallback for floor videos, off unless `SPEAKER_DIARIZATION=1` (set in `deploy/video-processor.env`); it returns anonymous labels
-- Fuzzy-matches names to `people` table for legislator IDs
-- Results stored in `video_index` (type='legislator')
+- **Screenshots:** one frame per second via ffmpeg, full size and a 320px thumbnail, uploaded to S3 with a `manifest.json`.
+- **Transcripts:** existing captions first (aligned to the audio by `CaptionAligner`), else OpenAI Whisper, or for old videos mlx-whisper on the Mac. Audio for Whisper is MP3 (mono, 32 kbps, 16 kHz) in 20-minute pieces, because the API rejects files over 25 MB.
+- **Bills:** OCR of the chyron, cropped by chamber, meeting type and date (`config/chyron_regions.yaml`). For House videos, the bill the site tags as under way is recorded alongside (`AgendaExtractor`). Stored in `video_index` with type `bill`.
+- **Speakers:** OCR of the name chyron, plus the House site's speaker tags (`SpeakerMetadataExtractor` reads both the Sliq `Speakers` format and the scrapers' `speakers` format). AWS Transcribe diarization is a paid fallback for floor videos, off unless `SPEAKER_DIARIZATION=1`; it returns anonymous labels. Stored in `video_index` with type `legislator`.
+- **Resolution:** `RawTextResolver` links the text to bills and to legislators in office on the video's date.
+- **Voices:** who is speaking when, by voice, in `voice_turns`.
 
 ## Deployment
 
-### Production Infrastructure
-
-- Scraping and metadata collection run on the rs-machine EC2 instance (always-on, low-cost)
-- Analysis workers run on a separate CPU-optimized instance (started on-demand)
-- Deployed via GitHub Actions → AWS CodeDeploy
-- Gated by presence of `/home/ubuntu/video-processor.txt`
-
-### EC2 Instance Management
-
-The video processor EC2 instance is expensive and only started when there's work to do. The `rs-machine` repository contains a cron script (`cron/start_video_processor.php`) that:
-
-1. Scrapes the House and Senate listings and compares them with its last snapshot
-2. Counts pending work with `PendingWork` (the same counts the workers use)
-3. Starts the instance if there is a new video or any pending work, and it is not already running
-4. Once a day, warns if work is pending and no job has been touched for three days
-
-On boot the instance runs `deploy/run-pipeline.sh --drain`: it makes passes until nothing is pending, the 6-hour limit is reached, or the pending count stops dropping, then shuts itself down (`deploy/auto-shutdown.sh`), unless someone is logged in or a `bin/` script is running (one started by hand in tmux, say, which a detached session doesn't show as a login). `idle-shutdown.timer` repeats that check every 15 minutes while no pipeline is running, so the instance also shuts down after the last person logs out and the last script ends. systemd stops a pipeline run still going after 8 hours (`TimeoutStartSec`).
-
-Worker counts for drain mode, and the switch for paid speaker diarization, are in `deploy/video-processor.env`.
-
-### CI/CD Pipeline
-
-1. PHP syntax linting
-2. Composer install
-3. PHPUnit test suite
-4. Deploy to CodeDeploy (on main branch)
-
-## Development Tips
-
-- **Always use Docker for testing** - ensures ffmpeg and other dependencies are available
-- **Workers read straight from the database** - no queue service to configure; claims plus `bin/reset_stale_claims.php` handle coordination and recovery
-- **Test fixtures are large** - run `bin/fetch_test_fixtures.php` to download sample videos
-- **Check the gating file** - analysis won't run without `/home/ubuntu/video-processor.txt`
-- **Scraper output is JSON** - check `storage/scraper/` for debugging metadata collection
-
-## Relationship to Other Repositories
-
-| Repository | Relationship |
-|------------|--------------|
-| richmondsunlight.com | Source of `includes/` directory (shared classes, settings) |
-| rs-api | Consumes `video_index` and `video_transcript` data |
-| rs-machine | Triggers video processor EC2 instance; provides committee/legislator data; runs `cron/start_video_processor.php` |
+GitHub Actions (`.github/workflows/deploy.yml`) runs on every push and pull request to `main`. It builds the Docker environment, runs the tests, and lints every PHP file. For pushes, it then writes the settings, zips the repository, and copies it to `s3://deploy.richmondsunlight.com/rs-video-processor-master.zip`. The bundle contains production secrets, so it must never become a GitHub Actions artifact. Instances fetch it when they boot. Software goes in `deploy/provision.sh` and the Packer image, not `deploy.sh` (see CLAUDE.md).
 
 ## Known Design Decisions
 
-### Duplicate Video Detection
+### Duplicate videos
 
-A video is identified by its upstream ID: `content_id` for House, `clip_id` for Senate Granicus, `youtube_id` for Senate YouTube, stored in `video_sources`. `VideoImporter` checks that first.
+A video is identified by its upstream ID, stored in `video_sources`: `youtube_id` and `video_id` for the House site and Senate YouTube, `clip_id` for Senate Granicus, and `content_id` for old Sliq records. `VideoImporter` checks that first. Only when the ID hasn't been seen does it fall back to resemblance: same chamber, date and committee, with lengths within five minutes of each other. A committee can meet twice in one day, so chamber, date and committee alone are not a match. `MissingVideoFilter` pre-filters on `chamber|date|duration_seconds` to skip videos that are obviously present.
 
-Only when the ID has not been seen does it fall back to resemblance: same chamber, date and committee, with lengths within five minutes of each other. A committee can meet twice in one day, so chamber, date and committee alone are not treated as a match.
+### Subcommittees
 
-`MissingVideoFilter` still pre-filters on `chamber|date|duration_seconds` to avoid re-examining videos that are obviously present.
+Subcommittees use the committees' crop regions, since their videos look the same.
 
-### Speaker Metadata Formats
-
-The `SpeakerMetadataExtractor` supports two formats:
-- Raw Sliq format: `Speakers` array with `text` and `startTime` fields
-- Normalized format: `speakers` array with `name` and `start_time` fields
-
-This flexibility allows processing both raw scraped data and normalized pipeline output.
-
-### Subcommittee Handling
-
-Subcommittees use the same crop configuration as committees for bill detection OCR, since their video layouts are typically identical.
-
-This is a production-critical system that processes legislative video for public transparency. Changes should be tested thoroughly before deployment.
+This is a production system that processes legislative video for public transparency. Test changes thoroughly before deploying them.
