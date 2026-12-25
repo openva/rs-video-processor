@@ -113,17 +113,21 @@ if (isset($options['local'])) {
     };
 
     $made = 0;
+    $resent = 0;
+    $waiting = 0;
     foreach ($videos as $video) {
         $fileId = (int) $video['id'];
         $path = $dir . '/' . $fileId . '.json';
         if (is_file($sentDir . '/' . $fileId . '.json')) {
             // Sent already; the server has not stored it yet.
+            $waiting++;
             continue;
         }
         if (is_file($path)) {
             // Made on an earlier run, which stopped before sending it.
             $send($fileId, $path);
             printf("#%d: sent the transcript made earlier\n", $fileId);
+            $resent++;
             continue;
         }
         if ($made >= $limit) {
@@ -176,7 +180,20 @@ if (isset($options['local'])) {
             $heard / max(1.0, $seconds)
         );
     }
-    printf("\nTranscribed and sent %d video(s). The server stores them on its next pipeline pass.\n", $made);
+    if ($waiting < count($videos)) {
+        // Something was printed for the others.
+        echo "\n";
+    }
+    if ($made > 0 || $resent > 0 || $waiting === 0) {
+        printf(
+            "Transcribed and sent %d video(s)%s. The server stores them on its next pipeline pass.\n",
+            $made,
+            $resent > 0 ? sprintf(", and sent %d transcribed on an earlier run", $resent) : ''
+        );
+    }
+    if ($waiting > 0) {
+        printf("%d video(s) were sent on an earlier run, and wait for the server to store them on its next pipeline pass.\n", $waiting);
+    }
     exit(0);
 }
 
