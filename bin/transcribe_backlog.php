@@ -16,8 +16,10 @@
  * On the Mac, whenever you like (scripts/transcribe_backlog.sh runs this):
  *   php bin/transcribe_backlog.php --local [--limit=N] [--model=<mlx model>] [--dir=~/rs-transcribe-backlog]
  * reads that list, transcribes each video, and sends each transcript as soon
- * as it is made. It can be stopped at any point and run again: a transcript
- * made but not sent is sent, and one sent is not made again. No database is
+ * as it is made. The next video is downloaded while one is transcribed
+ * (AudioPrefetch), by this script run again with --fetch. It can be stopped at
+ * any point and run again: a transcript made but not sent is sent, one sent is
+ * not made again, and audio already downloaded is used. No database is
  * used. Videos are read only from archive.org, which is free; reading our S3
  * copy from outside AWS is not, so videos are listed only once archived.
  */
@@ -29,6 +31,7 @@ use RichmondSunlight\VideoProcessor\Fetcher\ParallelDownloader;
 use RichmondSunlight\VideoProcessor\Fetcher\S3ClientFactory;
 use RichmondSunlight\VideoProcessor\Jobs\JobLedger;
 use RichmondSunlight\VideoProcessor\Transcripts\AudioExtractor;
+use RichmondSunlight\VideoProcessor\Transcripts\AudioPrefetch;
 use RichmondSunlight\VideoProcessor\Transcripts\BacklogImporter;
 use RichmondSunlight\VideoProcessor\Transcripts\ChunkedTranscription;
 use RichmondSunlight\VideoProcessor\Transcripts\LocalWhisperTranscriber;
@@ -36,7 +39,34 @@ use RichmondSunlight\VideoProcessor\Transcripts\TranscriptBacklog;
 use RichmondSunlight\VideoProcessor\Transcripts\TranscriptJobQueue;
 use RichmondSunlight\VideoProcessor\Transcripts\TranscriptWriter;
 
-$options = getopt('', ['sync', 'dry-run', 'local', 'limit:', 'model:', 'dir:']);
+$options = getopt('', ['sync', 'dry-run', 'local', 'limit:', 'model:', 'dir:', 'fetch', 'id:', 'url:']);
+
+// archive.org gives each connection about 300 KB/s, and four at once about
+// 1.2 MB/s, the most it gives one client (see ParallelDownloader).
+const ARCHIVE_CONNECTIONS = 4;
+
+if (isset($options['fetch'])) {
+    // A child of --local (AudioPrefetch): downloads one video and extracts its
+    // audio while the parent transcribes another. Errors go to stderr, which
+    // the parent reports.
+    require_once __DIR__ . '/../includes/vendor/autoload.php';
+    require_once __DIR__ . '/../includes/functions.inc.php';
+
+    $fileId = (int) $options['id'];
+    $started = microtime(true);
+    $say = static function (string $message) use ($fileId, $started): void {
+        printf("  [download #%d %s] %s\n", $fileId, gmdate('H:i:s', (int) (microtime(true) - $started)), $message);
+    };
+    try {
+        $audio = new AudioExtractor($options['dir'], null, null, new ParallelDownloader(null, ARCHIVE_CONNECTIONS, [5, 15, 30], $say));
+        AudioPrefetch::store($options['dir'], $fileId, $audio->extractChunks((string) $options['url']));
+    } catch (Throwable $e) {
+        fwrite(STDERR, $e->getMessage() . "\n");
+        exit(1);
+    }
+    $say('Downloaded, and the audio extracted');
+    exit(0);
+}
 
 if (isset($options['sync'])) {
     $app = require __DIR__ . '/bootstrap.php';
@@ -94,9 +124,6 @@ if (isset($options['local'])) {
     $say = static function (string $message) use (&$videoStarted): void {
         printf("  [%s] %s\n", gmdate('H:i:s', (int) (microtime(true) - $videoStarted)), $message);
     };
-    // archive.org gives each connection about 300 KB/s, and four at once about
-    // 1.2 MB/s, the most it gives one client (see ParallelDownloader).
-    $audio = new AudioExtractor(null, null, null, new ParallelDownloader(null, 4, [5, 15, 30], $say));
     printf("%d video(s) are waiting to be transcribed.\n\n", count($videos));
 
     // A sent transcript whose video is no longer listed has been stored.
@@ -115,6 +142,7 @@ if (isset($options['local'])) {
     $made = 0;
     $resent = 0;
     $waiting = 0;
+    $queue = [];
     foreach ($videos as $video) {
         $fileId = (int) $video['id'];
         $path = $dir . '/' . $fileId . '.json';
@@ -130,14 +158,23 @@ if (isset($options['local'])) {
             $resent++;
             continue;
         }
-        if ($made >= $limit) {
-            break;
-        }
         if (!str_starts_with((string) $video['path'], 'https://archive.org/download/')) {
             // Read from anywhere else, it would be paid for.
             printf("#%d: not on archive.org (%s); skipped\n", $fileId, $video['path']);
             continue;
         }
+        $queue[] = $video;
+    }
+
+    $prefetch = new AudioPrefetch($dir . '/audio', [PHP_BINARY, __FILE__, '--fetch']);
+    $prefetch->cleanUp(array_map(static fn(array $v): int => (int) $v['id'], $queue));
+
+    foreach ($queue as $i => $video) {
+        if ($made >= $limit) {
+            break;
+        }
+        $fileId = (int) $video['id'];
+        $path = $dir . '/' . $fileId . '.json';
 
         $started = $videoStarted = microtime(true);
         printf("#%d %s %s: %s\n", $fileId, $video['chamber'], $video['date'], $video['path']);
@@ -145,10 +182,27 @@ if (isset($options['local'])) {
             $say($message . '...');
         };
         try {
-            $segments = ChunkedTranscription::run($audio, $transcriber, (string) $video['path'], $progress);
+            $progress('Waiting for the video to download and its audio to be extracted');
+            $chunks = $prefetch->collect($fileId, (string) $video['path']);
+        } catch (Throwable $e) {
+            printf("#%d %s %s: FAILED to download, will be tried again next time: %s\n", $fileId, $video['chamber'], $video['date'], $e->getMessage());
+            continue;
+        }
+        $downloadWait = microtime(true) - $started;
+
+        // Download the next while this one is transcribed.
+        $next = $queue[$i + 1] ?? null;
+        if ($next !== null && $made + 1 < $limit) {
+            $prefetch->start((int) $next['id'], (string) $next['path']);
+        }
+
+        try {
+            $segments = ChunkedTranscription::transcribeChunks($transcriber, $chunks, $progress);
         } catch (Throwable $e) {
             printf("#%d %s %s: FAILED, will be tried again next time: %s\n", $fileId, $video['chamber'], $video['date'], $e->getMessage());
             continue;
+        } finally {
+            $prefetch->discard($fileId);
         }
         if (empty($segments)) {
             printf("#%d %s %s: nothing was heard; skipped\n", $fileId, $video['chamber'], $video['date']);
@@ -170,16 +224,18 @@ if (isset($options['local'])) {
         $seconds = microtime(true) - $started;
         $heard = end($segments)['end'];
         printf(
-            "#%d %s %s: %d segments, %s of video in %s (%.0fx); sent\n",
+            "#%d %s %s: %d segments, %s of video in %s (%s waiting for the download); sent\n",
             $fileId,
             $video['chamber'],
             $video['date'],
             count($segments),
             gmdate('H:i:s', (int) $heard),
             gmdate('H:i:s', (int) $seconds),
-            $heard / max(1.0, $seconds)
+            gmdate('H:i:s', (int) $downloadWait)
         );
     }
+    // A download begun for a video past --limit is not waited for.
+    $prefetch->stopAll();
     if ($waiting < count($videos)) {
         // Something was printed for the others.
         echo "\n";
