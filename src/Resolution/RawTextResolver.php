@@ -143,7 +143,8 @@ class RawTextResolver
                 $stats['total'],
                 $stats['total'] > 0 ? ($stats['resolved'] / $stats['total'] * 100) : 0
             ),
-            3
+            // Most videos tried resolve nothing (old OCR noise): keep those out of Slack.
+            $stats['resolved'] > 0 ? 3 : 2
         );
 
         return $stats;
