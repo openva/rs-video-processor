@@ -226,7 +226,7 @@ class VideoDownloadProcessor
 
     protected function downloadViaFfmpeg(string $url, string $destination): void
     {
-        $cmd = sprintf('ffmpeg -y -loglevel error -i %s -c copy %s', escapeshellarg($url), escapeshellarg($destination));
+        $cmd = sprintf('ffmpeg -nostdin -y -loglevel error -i %s -c copy %s', escapeshellarg($url), escapeshellarg($destination));
         $this->runCommand($cmd, sprintf('Failed to download HLS stream via ffmpeg from %s', $url));
 
         // Verify file was actually created

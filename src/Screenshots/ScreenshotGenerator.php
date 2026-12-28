@@ -214,7 +214,7 @@ class ScreenshotGenerator
         // -qscale:v 3: Faster JPEG encoding (3 = good quality, vs default 2 = best)
         // -filter_complex: Single-pass extraction of both sizes
         $cmd = sprintf(
-            'ffmpeg -y -loglevel error ' .
+            'ffmpeg -nostdin -y -loglevel error ' .
             '-threads 0 ' .           // Use all CPU cores
             '-i %s ' .
             '-filter_complex "[0:v]fps=1,split=2[full][thumb];[thumb]scale=320:-1[thumb_scaled]" ' .

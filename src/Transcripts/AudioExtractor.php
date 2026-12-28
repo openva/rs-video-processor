@@ -39,7 +39,7 @@ class AudioExtractor
         $videoPath = $this->downloadVideo($videoUrl);
         $audioPath = tempnam($this->workingDir, 'transcript_') . '.mp3';
         $cmd = sprintf(
-            'ffmpeg -y -loglevel error -i %s -ar 16000 -ac 1 -b:a 32k %s',
+            'ffmpeg -nostdin -y -loglevel error -i %s -ar 16000 -ac 1 -b:a 32k %s',
             escapeshellarg($videoPath),
             escapeshellarg($audioPath)
         );
@@ -58,7 +58,7 @@ class AudioExtractor
         $videoPath = $this->downloadVideo($videoUrl);
         $audioPath = tempnam($this->workingDir, 'voice_') . '.wav';
         $cmd = sprintf(
-            'ffmpeg -y -loglevel error -i %s -vn -ar 16000 -ac 1 -c:a pcm_s16le %s',
+            'ffmpeg -nostdin -y -loglevel error -i %s -vn -ar 16000 -ac 1 -c:a pcm_s16le %s',
             escapeshellarg($videoPath),
             escapeshellarg($audioPath)
         );
@@ -90,7 +90,7 @@ class AudioExtractor
 
         try {
             $cmd = sprintf(
-                'ffmpeg -y -loglevel error -i %s -vn -ar 16000 -ac 1 -b:a 32k '
+                'ffmpeg -nostdin -y -loglevel error -i %s -vn -ar 16000 -ac 1 -b:a 32k '
                 . '-f segment -segment_time %d -reset_timestamps 1 %s',
                 escapeshellarg($videoPath),
                 $segmentSeconds,
@@ -173,7 +173,7 @@ class AudioExtractor
             $audioPath = $this->workingDir . '/window_' . uniqid('', true) . '.mp3';
             $errorPath = $audioPath . '.err';
             $cmd = sprintf(
-                'ffmpeg -y -loglevel error -ss %.2f -t %d -i %s -vn -ar 16000 -ac 1 -b:a 32k %s',
+                'ffmpeg -nostdin -y -loglevel error -ss %.2f -t %d -i %s -vn -ar 16000 -ac 1 -b:a 32k %s',
                 max(0.0, $start),
                 $seconds,
                 escapeshellarg($input),
