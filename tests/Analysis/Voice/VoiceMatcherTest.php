@@ -69,4 +69,17 @@ class VoiceMatcherTest extends TestCase
         $scores = [[7, 0.9], null, null, null, [7, 0.9]];
         $this->assertEquals([new VoiceTurn(7, 0, 10, 0.9), new VoiceTurn(7, 40, 50, 0.9)], VoiceMatcher::turns($scores, 0.53));
     }
+
+    public function testMinSimilarityDefaultsWithoutASetting(): void
+    {
+        $this->assertFalse(defined('VOICE_MIN_SIMILARITY'));
+        $this->assertSame(0.53, VoiceMatcher::minSimilarity());
+    }
+
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    public function testMinSimilarityCanBeSet(): void
+    {
+        define('VOICE_MIN_SIMILARITY', '0.6');
+        $this->assertSame(0.6, VoiceMatcher::minSimilarity());
+    }
 }

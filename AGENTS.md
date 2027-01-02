@@ -162,7 +162,7 @@ OPENAI_KEY                    // Whisper and caption alignment
 OPENAI_MONTHLY_BUDGET         // Optional; see CLAUDE.md
 IA_ACCESS_KEY, IA_SECRET_KEY  // Internet Archive; deploy.sh writes them to ~/.config/internetarchive/ia.ini
 YOUTUBE_API_KEY               // Senate YouTube scraper
-VOICE_MIN_SIMILARITY          // Voice matching cutoff
+VOICE_MIN_SIMILARITY          // Optional voice matching cutoff; VoiceMatcher::MIN_SIMILARITY without it
 SLACK_WEBHOOK                 // Optional logging
 VIDEO_SQS_URL                 // Legacy, unused
 ```

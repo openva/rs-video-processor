@@ -15,6 +15,18 @@ final class VoiceMatcher
     public const WINDOW = 3;
     public const UNKNOWN = -1;
     private const SILENCE = -2;
+    /**
+     * How close a voice must be to a voiceprint to be named, unless
+     * VOICE_MIN_SIMILARITY is defined. Calibrated by listening
+     * (experiments/voiceprint/): raise it rather than lower it.
+     */
+    public const MIN_SIMILARITY = 0.53;
+
+    /** The cutoff as configured: VOICE_MIN_SIMILARITY if defined, else MIN_SIMILARITY. */
+    public static function minSimilarity(): float
+    {
+        return defined('VOICE_MIN_SIMILARITY') ? (float) constant('VOICE_MIN_SIMILARITY') : self::MIN_SIMILARITY;
+    }
 
     /**
      * Each stretch's closest voiceprint, from the mean of the stretch's windows'

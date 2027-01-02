@@ -19,6 +19,7 @@ declare(strict_types=1);
 
 use RichmondSunlight\VideoProcessor\Analysis\Voice\PythonVoiceWindowComputer;
 use RichmondSunlight\VideoProcessor\Analysis\Voice\VoiceJobQueue;
+use RichmondSunlight\VideoProcessor\Analysis\Voice\VoiceMatcher;
 use RichmondSunlight\VideoProcessor\Analysis\Voice\VoiceprintStore;
 use RichmondSunlight\VideoProcessor\Analysis\Voice\VoiceProcessor;
 use RichmondSunlight\VideoProcessor\Analysis\Voice\VoiceTurnWriter;
@@ -54,7 +55,7 @@ $processor = new VoiceProcessor(
     new PythonVoiceWindowComputer(),
     new VoiceprintStore($pdo),
     new VoiceTurnWriter($pdo),
-    (float) VOICE_MIN_SIMILARITY
+    VoiceMatcher::minSimilarity()
 );
 $runner = new StageRunner(new JobLedger($app->pdo, $pdoFactory), JobLedger::STAGE_VOICE, $log);
 
