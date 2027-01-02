@@ -27,6 +27,8 @@ SPEAKER_WORKERS=${SPEAKER_WORKERS:-3}
 ARCHIVE_WORKERS=${ARCHIVE_WORKERS:-2}
 
 JOBS_PER_WORKER=${JOBS_PER_WORKER:-5}
+# Videos whose audio the voice stage reads per pass, by one worker.
+VOICE_JOBS=${VOICE_JOBS:-5}
 
 
 # The queues need the video_jobs and video_sources tables; stop if either is missing.
@@ -123,6 +125,16 @@ echo ""
 echo "[7/9] Resolving raw text..."
 run_step "resolve raw text" php "$SCRIPT_DIR/resolve_raw_text.php"
 run_step "audit recent links" php "$SCRIPT_DIR/audit_data.php" --recent-days=30 --alert
+echo ""
+
+# Voices, once speakers are linked: voiceprints are learned from those links. One
+# worker, alone, because it uses every core and the small instance has 4 GB. The
+# service sets OMP_THREAD_LIMIT=1 for Tesseract, which would hold PyTorch to one
+# core too, so it is unset here.
+echo "Matching voices..."
+run_step "match voices" env -u OMP_THREAD_LIMIT php "$SCRIPT_DIR/detect_voices.php" --limit="$VOICE_JOBS"
+run_step "build voiceprints" php "$SCRIPT_DIR/build_voiceprints.php"
+run_step "match voices again" php "$SCRIPT_DIR/detect_voices.php" --rematch --limit=200
 echo ""
 
 # Step 8: Upload to Internet Archive (parallel)
